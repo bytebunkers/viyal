@@ -1,6 +1,6 @@
 [package]
 name = "vm"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 
 [dependencies]
@@ -9,3 +9,9 @@ interpreter = { path = "../compiler/interpreter" }
 ast = { path = "../compiler/ast" }
 gc = { path = "../runtime/gc" }
 ffi = { path = "../runtime/ffi" }
+rt_async = { path = "../runtime/async" }
+concurrency = { path = "../runtime/concurrency" }
+
+[dev-dependencies]
+parser = { path = "../compiler/parser" }
+typechecker = { path = "../compiler/typechecker" }

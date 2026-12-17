@@ -118,6 +118,17 @@ impl<'a> Interpreter<'a> {
                 }
             }
             Expr::This | Expr::Super => Ok(Value::Void),
+            Expr::Await(inner) => self.evaluate(&inner.node),
+            Expr::Unary(op, inner) => {
+                let val = self.evaluate(&inner.node)?;
+                match (op, val) {
+                    (UnaryOp::Neg, Value::Integer(i)) => Ok(Value::Integer(-i)),
+                    (UnaryOp::Neg, Value::Float(f)) => Ok(Value::Float(-f)),
+                    (UnaryOp::Not, Value::Boolean(b)) => Ok(Value::Boolean(!b)),
+                    _ => Err(RuntimeError("Invalid unary operand".to_string())),
+                }
+            }
+            Expr::Lambda { .. } => Ok(Value::Void),
             _ => Err(RuntimeError("Unsupported expression".to_string())),
         }
     }

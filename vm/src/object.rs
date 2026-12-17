@@ -11,6 +11,29 @@ pub enum GcObj {
     Map(MapObj),
     NativeFunction(NativeFunctionObj),
     Module(ModuleObj),
+    Future(FutureObj),
+    Channel(ChannelObj),
+    Closure(ClosureObj),
+}
+
+pub struct ClosureObj {
+    pub arity: u8,
+    pub chunk: Chunk,
+    pub captures: Vec<Value>,
+}
+
+pub enum FutureState {
+    Pending { chunk: Chunk, args: Vec<Value> },
+    Ready(Value),
+}
+
+pub struct FutureObj {
+    pub state: FutureState,
+}
+
+pub struct ChannelObj {
+    pub sender: concurrency::Sender<Value>,
+    pub receiver: concurrency::Receiver<Value>,
 }
 
 pub struct ArrayObj {
@@ -58,10 +81,12 @@ pub struct FunctionObj {
     pub name: String,
     pub arity: u8,
     pub chunk: Chunk,
+    pub is_async: bool,
 }
 
 pub struct ClassObj {
     pub name: String,
+    pub superclass: Option<usize>,        // GcHandle of parent ClassObj
     pub methods: HashMap<String, usize>, // maps method name to GcHandle of FunctionObj
 }
 

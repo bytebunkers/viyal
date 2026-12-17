@@ -1,372 +1,315 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Official documentation for the Viyal Programming Language. Learn about installation, syntax, variables, types, null safety, functions, object-oriented features, and structured concurrency." />
-    <meta name="keywords" content="Viyal documentation, Viyal language guide, Viyal syntax, Viyal tutorial, structured concurrency, null safety, Viyal compiler" />
-    <meta name="author" content="Viyal Team" />
-    <meta property="og:title" content="Viyal Programming Language Documentation & Guide" />
-    <meta property="og:description" content="Comprehensive documentation and guide for the Viyal Programming Language, covering everything from basic syntax to advanced compiler architecture." />
-    <meta property="og:type" content="article" />
-    <meta property="og:url" content="https://viyal.bytebunkers.com/docs.html" />
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Viyal Programming Language Documentation & Guide" />
-    <meta name="twitter:description" content="Learn how to build software with Viyal. Complete documentation, language specification, and setup guide." />
-    <link rel="canonical" href="https://viyal.bytebunkers.com/docs.html" />
-    <title>Viyal Programming Language Documentation | Official Guide</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./style.css">
-  </head>
-  <body>
-    <!-- Navbar -->
-    <nav class="navbar">
-      <div class="logo">
-        <a href="index.html" style="text-decoration: none; display: flex; align-items: center; gap: 0.75rem; color: inherit;">
-          <div class="logo-icon">V</div>
-          Viyal
-        </a>
-      </div>
-      <div class="nav-links">
-        <a href="index.html#features">Features</a>
-        <a href="index.html#syntax">Syntax</a>
-        <a href="docs.html" class="active" style="color: var(--primary);">Documentation</a>
-        <a href="https://github.com/bytebunkers/viyal/releases" target="_blank" rel="noopener noreferrer" class="btn-primary-small github-version github-release-link" aria-label="Download Viyal latest release">Download v0.1.0</a>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Documentation &amp; Language Guide (v0.3.0) — Viyal Programming Language</title>
+  <meta name="description" content="Official Viyal v0.3.0 documentation: installation, variables, null safety, functions &amp; closures, classes &amp; generics, async/await, packages, LSP, and CLI reference.">
+  <meta name="keywords" content="Viyal docs, Viyal tutorial, Viyal syntax, Cranelift JIT, Native AOT, null safety, closures, generics, LSP, package manager">
+  <meta name="author" content="ByteBunkers">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#080a0f">
+  <link rel="canonical" href="https://viyal.bytebunkers.com/docs.html">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/favicon.svg">
+  <link rel="manifest" href="/site.webmanifest">
+
+  <!-- Open Graph / Social -->
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Viyal Programming Language">
+  <meta property="og:url" content="https://viyal.bytebunkers.com/docs.html">
+  <meta property="og:title" content="Viyal v0.3.0 Documentation &amp; Language Reference">
+  <meta property="og:description" content="Learn Viyal syntax, null safety, lexical closures, generics, async/await channels, Bytecode VM, Cranelift JIT, and Native AOT compilation.">
+  <meta property="og:image" content="https://viyal.bytebunkers.com/og-image.svg">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Viyal v0.3.0 Documentation &amp; Language Reference">
+  <meta name="twitter:description" content="Complete guide to Viyal v0.3.0 syntax, type system, Cranelift JIT/AOT backends, package manager, and CLI.">
+  <meta name="twitter:image" content="https://viyal.bytebunkers.com/og-image.svg">
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "Viyal v0.3.0 Documentation &amp; Language Reference",
+        "description": "Official language guide, standard features, execution modes, and CLI documentation for Viyal v0.3.0.",
+        "url": "https://viyal.bytebunkers.com/docs.html",
+        "author": {
+          "@type": "Organization",
+          "name": "ByteBunkers"
+        },
+        "proficiencyLevel": "Beginner to Advanced"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://viyal.bytebunkers.com/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Documentation",
+            "item": "https://viyal.bytebunkers.com/docs.html"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a class="skip-link" href="#docs-main">Skip to documentation</a>
+
+  <header class="navbar">
+    <nav class="container nav-content" aria-label="Primary navigation">
+      <a href="/" class="logo" aria-label="Viyal home">
+        <span class="logo-icon" aria-hidden="true">V</span>
+        <span>Viyal</span>
+      </a>
+
+      <button class="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="primary-nav">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+
+      <div class="nav-links" id="primary-nav">
+        <a href="/#backends">Backends</a>
+        <a href="/#features">Features</a>
+        <a href="/#pipeline">Architecture</a>
+        <a href="/docs.html" class="active">Docs</a>
+        <a href="https://github.com/bytebunkers/viyal" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="/#download" class="btn btn-primary btn-sm">Download <span class="github-version">v0.3.0</span></a>
       </div>
     </nav>
+  </header>
 
-    <!-- Docs Layout -->
-    <div class="docs-layout">
-      <aside class="docs-sidebar">
-        <div class="docs-search">
-          <input type="text" id="searchInput" placeholder="Search docs..." />
+  <div class="docs-layout">
+    <aside class="docs-sidebar" aria-label="Documentation navigation">
+      <input type="search" id="searchInput" class="docs-search" placeholder="Filter topics..." aria-label="Filter documentation topics">
+      <h4>Language Guide (<span class="github-version">v0.3.0</span>)</h4>
+      <ul id="sidebarMenu">
+        <li><a href="#intro" class="active">1. Introduction</a></li>
+        <li><a href="#install">2. Installation</a></li>
+        <li><a href="#variables">3. Variables &amp; Mutability</a></li>
+        <li><a href="#null-safety">4. Null Safety</a></li>
+        <li><a href="#types">5. Primitive &amp; Compound Types</a></li>
+        <li><a href="#functions">6. Functions &amp; Closures</a></li>
+        <li><a href="#control">7. Control Flow &amp; Match</a></li>
+        <li><a href="#oop">8. Classes, Interfaces &amp; Generics</a></li>
+        <li><a href="#async">9. Async / Await &amp; Channels</a></li>
+        <li><a href="#modules">10. Modules &amp; Packages</a></li>
+        <li><a href="#backends">11. Execution Backends</a></li>
+        <li><a href="#cli">12. CLI &amp; Tooling Reference</a></li>
+        <li><a href="#stdlib">13. Standard Built-ins</a></li>
+      </ul>
+    </aside>
+
+    <main id="docs-main" class="docs-content">
+      <nav class="docs-breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span aria-hidden="true">/</span>
+        <span>Documentation (<span class="github-version">v0.3.0</span>)</span>
+      </nav>
+
+      <h1>Viyal Language Documentation</h1>
+      <p class="docs-lead">Complete reference for Viyal syntax, compile-time null safety, lexical closures, generics, async channels, SSA-MIR optimizations, and CLI execution modes.</p>
+
+      <section id="intro">
+        <h2>1. Introduction</h2>
+        <p>Viyal is a statically typed, compiled programming language implemented in Rust. Its architecture unifies fast developer iteration with native runtime performance by lowering code through semantic verification and an SSA-based Mid-level Intermediate Representation (MIR).</p>
+        <div class="callout">
+          <strong>v0.3.0 Highlights:</strong> Stack Bytecode VM with Mark-Sweep GC, Cranelift JIT execution (<code>--jit</code>), standalone Native AOT executables, sound null safety (<code>T?</code>), lexical closures, generics, <code>async</code>/<code>await</code>, and built-in LSP support.
         </div>
-        <h3>Contents</h3>
-        <ul id="sidebarMenu">
-          <li><a href="#installation">1. Installation & Usage</a></li>
-          <li><a href="#overview">2. Syntax Overview</a></li>
-          <li><a href="#variables">3. Variables & Declarations</a></li>
-          <li><a href="#types">4. Core Types</a></li>
-          <li><a href="#null-safety">5. Null Safety</a></li>
-          <li><a href="#functions">6. Functions</a></li>
-          <li><a href="#oop">7. Object-Oriented Features</a></li>
-          <li><a href="#control-flow">8. Control Flow</a></li>
-          <li><a href="#examples">9. Examples</a></li>
-          <li><a href="#stdlib">10. Standard Library</a></li>
-          <li><a href="#concurrency">11. Concurrency Model</a></li>
-          <li><a href="#compiler">12. Compiler Architecture</a></li>
-          <li><a href="#contributing">13. Contributing</a></li>
-          <li><a href="#setup">14. Compiler Setup Guide</a></li>
+      </section>
+
+      <section id="install">
+        <h2>2. Installation</h2>
+        <p>Download the prebuilt release archive for your platform from <a href="https://github.com/bytebunkers/viyal/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> or build directly from source with Cargo:</p>
+<pre><code class="language-bash">git clone https://github.com/bytebunkers/viyal.git
+cd viyal
+cargo build --release
+./target/release/viyal --version</code></pre>
+        <p>Initialize a new project or run a standalone <code>.vyl</code> file immediately:</p>
+<pre><code class="language-bash">viyal new my_app
+cd my_app
+viyal run main.vyl</code></pre>
+      </section>
+
+      <section id="variables">
+        <h2>3. Variables &amp; Mutability</h2>
+        <p>Variables declared with <code>var</code> are immutable by default. Add the <code>mut</code> modifier to allow reassignment. Types can be inferred automatically or annotated explicitly.</p>
+<pre><code class="language-c">fn main() {
+    var name = "Viyal";       // immutable string
+    var int year = 2026;      // explicit immutable int
+
+    var mut counter = 0;      // mutable int
+    counter += 1;
+    counter = 42;
+
+    print("${name} ${year}: counter = ${counter}");
+}</code></pre>
+      </section>
+
+      <section id="null-safety">
+        <h2>4. Null Safety</h2>
+        <p>All types in Viyal are non-nullable by default. To permit <code>null</code>, suffix a type with <code>?</code>. The semantic checker blocks unsafe operations on nullable values until you handle absence explicitly.</p>
+<pre><code class="language-c">fn greet(string? user) {
+    // Provide a fallback using the `or` handler
+    var name = user or { "Guest" };
+    print("Welcome, ${name}");
+}
+
+fn main() {
+    var string? optionalTitle = null;
+    greet(optionalTitle);
+    greet("Ada");
+}</code></pre>
+      </section>
+
+      <section id="types">
+        <h2>5. Primitive &amp; Compound Types</h2>
+        <ul>
+          <li><code>int</code> &mdash; 64-bit signed integer (<code>42</code>, <code>-7</code>)</li>
+          <li><code>float</code> &mdash; 64-bit IEEE-754 floating-point number (<code>3.14</code>)</li>
+          <li><code>bool</code> &mdash; boolean value (<code>true</code> or <code>false</code>)</li>
+          <li><code>string</code> &mdash; UTF-8 string with interpolation (<code>"Score: ${x}"</code>)</li>
+          <li>Arrays &amp; Maps &mdash; dynamic collections (<code>[1, 2, 3]</code>)</li>
         </ul>
-      </aside>
+      </section>
 
-      <main class="docs-content">
-        <h1>Viyal Language Specification</h1>
-        <p>This is the authoritative MVP specification for the Viyal programming language (Phase M0).</p>
+      <section id="functions">
+        <h2>6. Functions &amp; Closures</h2>
+        <p>Declare named functions with <code>fn</code>. Viyal also supports concise expression bodies (<code>=&gt;</code>) and first-class lexical closures that capture variables from enclosing scopes.</p>
+<pre><code class="language-c">fn square(int x) =&gt; x * x;
 
-        <section id="installation">
-          <h2>1. Installation & Usage</h2>
-          <p>You can download the pre-compiled binaries for your operating system directly from our GitHub releases page.</p>
-          
-          <h3>Download Links</h3>
-          <ul>
-            <li><a href="https://github.com/bytebunkers/viyal/releases" target="_blank" rel="noopener noreferrer" style="color: var(--primary);">Windows Release (.zip)</a></li>
-            <li><a href="https://github.com/bytebunkers/viyal/releases" target="_blank" rel="noopener noreferrer" style="color: var(--primary);">Linux Release (.tar.gz)</a></li>
-          </ul>
-
-          <h3>Setup Instructions</h3>
-          <p><strong>For Windows:</strong></p>
-          <ol>
-            <li>Download and extract the <code>.zip</code> file to a folder (e.g., <code>C:\viyal</code>).</li>
-            <li>Add the extracted folder to your system's <code>PATH</code> environment variable.</li>
-            <li>Open a new command prompt or PowerShell window and verify the installation by running <code>viyal --version</code>.</li>
-          </ol>
-
-          <p><strong>For Linux:</strong></p>
-          <ol>
-            <li>Download the <code>.tar.gz</code> archive.</li>
-            <li>Extract the archive: <code>tar -xzf viyal-linux.tar.gz</code></li>
-            <li>Move the binary to your local bin directory: <code>sudo mv viyal /usr/local/bin/</code></li>
-            <li>Verify the installation by running <code>viyal --version</code>.</li>
-          </ol>
-
-          <h3>Executing a Script</h3>
-          <p>Create a file named <code>hello.vyl</code> with the following content:</p>
-          <pre><code class="language-c">void main() {
-    print("Hello from Viyal!");
-}</code></pre>
-          <p>Run the script using the Viyal compiler:</p>
-          <pre><code class="language-bash">viyal hello.vyl</code></pre>
-        </section>
-
-        <section id="overview">
-          <h2>2. Syntax Overview</h2>
-          <p>The language uses a strict C-style syntax with expression-oriented capabilities where appropriate, maintaining a balance between familiarity and modern ergonomics.</p>
-          <pre><code class="language-c">class Person(String name, int age) {
-    void greet() {
-        print("Hello $name");
-    }
+fn makeAdder(int base) {
+    return fn(int delta) =&gt; base + delta;
 }
 
-void main() {
-    final person = Person("Raja", 25);
-    person.greet();
+fn main() {
+    var addTen = makeAdder(10);
+    print("square(5) = ${square(5)}");
+    print("addTen(7) = ${addTen(7)}");
 }</code></pre>
-        </section>
+      </section>
 
-        <section id="variables">
-          <h2>3. Variables and Declarations</h2>
-          <ul>
-            <li><code>final</code>: Immutable reference (value cannot be reassigned).</li>
-            <li><code>var</code>: Mutable reference (type inferred).</li>
-            <li>Type annotations can precede the variable name.</li>
-          </ul>
-          <pre><code class="language-c">String name = "Raja";
-var age = 25;
-final score = 98.5;</code></pre>
-        </section>
+      <section id="control">
+        <h2>7. Control Flow &amp; Match</h2>
+        <p>Viyal offers <code>if</code>/<code>else</code>, range-based <code>for i in start..end</code> loops, collection iteration <code>for x in list</code>, <code>while</code> loops, and expression-oriented <code>match</code>.</p>
+<pre><code class="language-c">fn labelCode(int code) =&gt; match code {
+    200 =&gt; "Success",
+    404 =&gt; "Missing",
+    _ =&gt; "Unknown"
+};
 
-        <section id="types">
-          <h2>4. Core Types</h2>
-          <ul>
-            <li><code>int</code>: 64-bit signed integer.</li>
-            <li><code>double</code>: 64-bit floating point.</li>
-            <li><code>bool</code>: <code>true</code> or <code>false</code>.</li>
-            <li><code>String</code>: UTF-8 encoded string.</li>
-            <li>Collections: <code>List&lt;T&gt;</code>, <code>Set&lt;T&gt;</code>, <code>Map&lt;K, V&gt;</code>.</li>
-          </ul>
-        </section>
+fn main() {
+    for i in 0..3 {
+        print("Step ${i}: ${labelCode(200)}");
+    }
 
-        <section id="null-safety">
-          <h2>5. Null Safety</h2>
-          <p>Null safety is baked into the type system. Types are non-nullable by default.</p>
-          <ul>
-            <li><code>T</code> is non-nullable.</li>
-            <li><code>T?</code> is nullable.</li>
-          </ul>
-          <pre><code class="language-c">String name = "Raja"; // Valid
-String? nickname = null; // Valid
-// String invalid = null; // Compiler Error</code></pre>
-          <p>Control flow analysis performs smart casting:</p>
-          <pre><code class="language-c">if (nickname != null) {
-    print(nickname.length); // nickname is treated as String here
+    var mut n = 2;
+    while n &gt; 0 {
+        n -= 1;
+    }
 }</code></pre>
-        </section>
+      </section>
 
-        <section id="functions">
-          <h2>6. Functions</h2>
-          <p>Functions support positional, named, default, and optional parameters.</p>
-          <pre><code class="language-c">int add(int a, int b) {
-    return a + b;
+      <section id="oop">
+        <h2>8. Classes, Interfaces &amp; Generics</h2>
+        <p>Define custom types with <code>class</code>, single inheritance via <code>extends</code>, behavioral contracts via <code>interface</code> / <code>implements</code>, and parameterized generics like <code>Box&lt;T&gt;</code>.</p>
+<pre><code class="language-c">interface Describable {
+    fn describe();
 }
 
-final multiply = (int a, int b) =&gt; a * b;</code></pre>
-        </section>
-
-        <section id="oop">
-          <h2>7. Object-Oriented Features</h2>
-          <ul>
-            <li>Classes with primary constructors (e.g., <code>class Point(int x, int y)</code>).</li>
-            <li>Interfaces declared explicitly (<code>interface Logger { ... }</code>).</li>
-            <li>Abstract classes for partial implementations.</li>
-            <li>No implicit interfaces (unlike Dart).</li>
-          </ul>
-        </section>
-
-        <section id="control-flow">
-          <h2>8. Control Flow</h2>
-          <p>Standard C-style constructs:</p>
-          <ul>
-            <li><code>if</code> / <code>else</code></li>
-            <li><code>for</code> (C-style and <code>for-in</code>)</li>
-            <li><code>while</code> / <code>do-while</code></li>
-            <li><code>switch</code> (exhaustive by default on enums and sealed classes)</li>
-          </ul>
-        </section>
-
-        <section id="examples">
-          <h2>9. Examples</h2>
-          <p>Here are a few quick examples demonstrating Viyal's syntax and features in action.</p>
-          
-          <h3>Working with Arrays</h3>
-          <pre><code class="language-c">class Main {
-    void run() {
-        var arr = [10, 20, 30];
-        print(arr[0]);
-        print(arr[1]);
-        
-        arr[1] = 99;
-        print(arr[1]); // 99
-    }
-}</code></pre>
-
-          <h3>Working with Maps</h3>
-          <pre><code class="language-c">class Main {
-    void run() {
-        var myMap = {"name": "Viyal", "version": "1.0"};
-        print(myMap["name"]);
-        
-        myMap["version"] = "1.1";
-        myMap["new_key"] = "hello";
-        
-        print(myMap["new_key"]);
-    }
-}</code></pre>
-
-          <h3>Classes and Methods</h3>
-          <pre><code class="language-c">class Animal {
-    void speak() {
-        print("Roar!");
-    }
+class Entity implements Describable {
+    string label;
+    fn init(string label) { this.label = label; }
+    fn describe() { print("Entity: ${this.label}"); }
 }
 
-class Main {
-    void run() {
-        new Animal().speak();
-    }
+class Box&lt;T&gt; {
+    T value;
+    fn init(T value) { this.value = value; }
+}
+
+fn main() {
+    var e = Entity("Core");
+    e.describe();
+    var boxed = Box&lt;int&gt;(99);
 }</code></pre>
-        </section>
+      </section>
 
-        <section id="stdlib">
-          <h2>10. Standard Library</h2>
-          <p>Viyal includes a comprehensive standard library out of the box, optimized for performance and ease of use.</p>
-          
-          <h3><code>fs</code> (File System)</h3>
-          <p>Read and write files synchronously or asynchronously.</p>
-          <pre><code class="language-c">import { readFile } from "fs";
-var content = await readFile("data.txt");</code></pre>
+      <section id="async">
+        <h2>9. Async / Await &amp; Channels</h2>
+        <p>Asynchronous functions declared with <code>async fn</code> coordinate cleanly with <code>await</code> and typed message passing over <code>channel()</code>.</p>
+<pre><code class="language-c">async fn computeTask(int x) {
+    return x * 10;
+}
 
-          <h3><code>http</code> (Networking)</h3>
-          <p>Build web servers or make HTTP requests effortlessly.</p>
-          <pre><code class="language-c">import { get } from "http";
-var response = await get("https://api.github.com");</code></pre>
-
-          <h3><code>json</code></h3>
-          <p>Native JSON parsing and serialization.</p>
-          <pre><code class="language-c">var data = json.parse('{"key": "value"}');</code></pre>
-
-          <h3><code>math</code> &amp; <code>str</code></h3>
-          <p>Extensive utilities for mathematical operations and string manipulations (like regex matching, splitting, formatting).</p>
-        </section>
-
-        <section id="concurrency">
-          <h2>11. Concurrency Model</h2>
-          <p>Viyal features <strong>Structured Concurrency</strong>, inspired by Kotlin and Swift, avoiding the pitfalls of unstructured Futures/Promises.</p>
-          
-          <h3>Hierarchical Scopes</h3>
-          <p>Async tasks are strictly bound to a hierarchical scope. A task cannot outlive its parent scope, ensuring no leaked coroutines.</p>
-          <pre><code class="language-c">async void fetchAll() {
-    scope {
-        task { fetchUsers(); }
-        task { fetchProducts(); }
-    } // Blocks until all tasks complete.
+fn main() {
+    var ch = channel();
+    var result = await computeTask(5);
+    ch.send(result);
+    print("Channel value: ${ch.recv()}");
 }</code></pre>
-          <ul>
-            <li><strong>Cancellation:</strong> If a parent scope is cancelled, all child tasks are automatically cancelled.</li>
-            <li><strong>Error Propagation:</strong> If a child task fails, the error bubbles up, cancelling siblings automatically to prevent wasted work.</li>
-            <li><strong>Channels:</strong> Go-style channels are available for safe communication between concurrent tasks.</li>
-          </ul>
-        </section>
+      </section>
 
-        <section id="compiler">
-          <h2>12. Compiler Architecture</h2>
-          <p>The Viyal compiler is written in <strong>Rust</strong> to leverage its performance, memory safety, and mature compiler toolchain.</p>
-          
-          <h3>Pipeline Overview</h3>
-          <pre><code class="language-text">Source Code
-     ↓ (Lexer)
-Tokens
-     ↓ (Parser)
-AST (Abstract Syntax Tree)
-     ↓ (Resolver)
-Resolved AST
-     ↓ (Type Checker)
-Typed AST
-     ↓ (Lowering)
-HIR (High-Level Intermediate Representation)
-     ↓ (Optimization / Lowering)
-MIR (Mid-Level Intermediate Representation)
-     ↓
- ┌───────────────┬───────────────┐
- │               │               │
-Bytecode IR      LLVM IR       WASM IR
- │               │               │
- VM            Native Executable   Browser</code></pre>
+      <section id="modules">
+        <h2>10. Modules &amp; Packages</h2>
+        <p>Export symbols with <code>pub</code>, import local or external packages via <code>import</code>, and manage project dependencies deterministically using <code>viyal.lock</code>.</p>
+<pre><code class="language-bash">viyal add http_utils
+viyal install</code></pre>
+<pre><code class="language-c">pub fn version() =&gt; "0.3.0";</code></pre>
+      </section>
 
-          <h3>Components</h3>
-          <ul>
-            <li><strong>Lexer:</strong> Converts raw source text into a stream of Tokens. Handles whitespace, comments, and string interpolation boundaries.</li>
-            <li><strong>Parser:</strong> Consumes Tokens to produce an Abstract Syntax Tree (AST). Recovers from errors gracefully to support IDE features (LSP).</li>
-            <li><strong>Resolver & Type Checker:</strong> Binds identifiers to declarations, enforces null safety and type rules, and performs type inference.</li>
-            <li><strong>HIR & MIR:</strong> High-level concepts (classes, async/await) are lowered into simpler representations (structs, state machines). Enables optimizations independent of the final target (Bytecode vs Native).</li>
-          </ul>
-        </section>
+      <section id="backends">
+        <h2>11. Execution Backends</h2>
+        <ul>
+          <li><strong>Bytecode VM (default):</strong> Compiles AST/MIR into stack bytecode executed with Mark-Sweep GC.</li>
+          <li><strong>Cranelift JIT (<code>--jit</code>):</strong> Translates SSA MIR to machine instructions in memory at runtime for fast numeric and loop throughput.</li>
+          <li><strong>Native AOT (<code>viyal build --release</code>):</strong> Produces standalone machine executables with zero external runtime requirement.</li>
+        </ul>
+      </section>
 
-        <section id="contributing">
-          <h2>13. Contributing</h2>
-          <p>Viyal is an open-source project and we welcome contributions from the community! Whether you're interested in compiler design, standard library development, or writing documentation, there's a place for you.</p>
-          
-          <h3>How to Contribute</h3>
-          <ul>
-            <li><strong>Report Bugs:</strong> Open an issue on our GitHub repository with a clear description and steps to reproduce.</li>
-            <li><strong>Suggest Features:</strong> We are currently in Phase M0 (Research). Feel free to open a discussion for language features.</li>
-            <li><strong>Submit Pull Requests:</strong>
-              <ol>
-                <li>Fork the repository.</li>
-                <li>Create a new branch for your feature or bug fix.</li>
-                <li>Write tests for your changes.</li>
-                <li>Ensure all existing tests pass.</li>
-                <li>Submit your PR with a detailed description of the changes.</li>
-              </ol>
-            </li>
-          </ul>
-          
-          <h3>Development Environment</h3>
-          <p>Since the compiler is written in Rust, you will need the standard Rust toolchain (<code>cargo</code> and <code>rustc</code>). Detailed instructions on building the compiler from source can be found in the repository's README.</p>
-        </section>
+      <section id="cli">
+        <h2>12. CLI &amp; Tooling Reference</h2>
+<pre><code class="language-bash">viyal run file.vyl               # Run on Stack Bytecode VM
+viyal run file.vyl --jit         # Execute via Cranelift JIT
+viyal build --release file.vyl   # Compile standalone Native AOT binary
+viyal analyze file.vyl           # Run static analysis checks
+viyal format file.vyl            # Format source code
+viyal debug file.vyl             # Start interactive VM debugger
+viyal test                       # Execute project test suite
+viyal add &lt;pkg&gt; &lt;path&gt;           # Manage dependencies &amp; viyal.lock
+viyal lsp                        # Launch Language Server Protocol daemon</code></pre>
+      </section>
 
-        <section id="setup">
-          <h2>14. Compiler Setup Guide</h2>
-          <p>Follow these steps to build the Viyal compiler from source and start contributing.</p>
-          
-          <h3>Prerequisites</h3>
-          <ul>
-            <li><strong>Rust Toolchain:</strong> You need <code>rustc</code> and <code>cargo</code>. The easiest way to install them is via <a href="https://rustup.rs/" target="_blank" rel="noopener noreferrer" style="color: var(--primary);">rustup</a>.</li>
-            <li><strong>Git:</strong> To clone the repository.</li>
-          </ul>
+      <section id="stdlib">
+        <h2>13. Standard Built-ins</h2>
+        <p>Viyal includes core runtime primitives out of the box:</p>
+        <ul>
+          <li><code>print(...)</code> &mdash; formatted console output with string interpolation</li>
+          <li><code>channel()</code> &mdash; concurrent message channel with <code>.send()</code> and <code>.recv()</code></li>
+          <li><code>len(x)</code> &mdash; length of strings and array collections</li>
+          <li><code>clock()</code> &mdash; high-resolution timer for benchmarks</li>
+        </ul>
+      </section>
+    </main>
+  </div>
 
-          <h3>Build Instructions</h3>
-          <p>1. Clone the repository:</p>
-          <pre><code class="language-bash">git clone https://github.com/bytebunkers/viyal.git
-cd viyal</code></pre>
-          
-          <p>2. Build the compiler:</p>
-          <pre><code class="language-bash">cargo build --release</code></pre>
-          
-          <p>3. Run the test suite to ensure everything is working correctly:</p>
-          <pre><code class="language-bash">cargo test</code></pre>
-          
-          <p>4. Run the compiler against a Viyal source file:</p>
-          <pre><code class="language-bash">cargo run -- hello.vyl</code></pre>
-        </section>
-        
-      </main>
-    </div>
-
-    <!-- Footer -->
-    <footer>
-      <div class="footer-content">
-        <div class="logo">
-          <div class="logo-icon">V</div>
-          Viyal
-        </div>
-        <p>&copy; 2026 Viyal Programming Language. All rights reserved.</p>
-      </div>
-    </footer>
-
-    <!-- Scripts -->
-    <script type="module" src="./docs.js"></script>
-  </body>
+  <script type="module" src="./docs.js"></script>
+</body>
 </html>

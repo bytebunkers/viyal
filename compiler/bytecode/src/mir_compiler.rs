@@ -302,6 +302,10 @@ impl MirBytecodeCompiler {
                         self.compile_operand(inner)?;
                         self.chunk.write(OpCode::OpTry, 1);
                     }
+                    Rvalue::Await(inner) => {
+                        self.compile_operand(inner)?;
+                        self.chunk.write(OpCode::OpAwait, 1);
+                    }
                     Rvalue::New(class_name, args) => {
                         for arg in args {
                             self.compile_operand(arg)?;
@@ -309,6 +313,9 @@ impl MirBytecodeCompiler {
                         let class_idx = self.chunk.add_constant(Value::String(class_name.clone()));
                         self.chunk
                             .write(OpCode::OpConstruct(class_idx, args.len() as u8), 1);
+                    }
+                    Rvalue::Closure(_, _) | Rvalue::EnvLoad(_) => {
+                        return Err("MIR closures require native Cranelift backend or AST BytecodeCompiler".to_string());
                     }
                 }
 

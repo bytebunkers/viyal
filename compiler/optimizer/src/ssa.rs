@@ -15,9 +15,8 @@ pub fn construct_ssa(mut func: MirFunction) -> MirFunction {
     let mut defs_per_local: HashMap<usize, HashSet<usize>> = HashMap::new();
     for block in &func.basic_blocks {
         for stmt in &block.statements {
-            if let Statement::Assign(Local(loc_idx), _) = stmt {
-                defs_per_local.entry(*loc_idx).or_default().insert(block.id);
-            }
+            let Statement::Assign(Local(loc_idx), _) = stmt;
+            defs_per_local.entry(*loc_idx).or_default().insert(block.id);
         }
     }
 
@@ -184,6 +183,7 @@ impl<'a> SsaRenamer<'a> {
             Rvalue::Use(op)
             | Rvalue::Length(op)
             | Rvalue::Try(op)
+            | Rvalue::Await(op)
             | Rvalue::PropertyAccess(op, _) => self.rename_operand(op),
             Rvalue::PropertyAssign(op1, _, op2) => {
                 self.rename_operand(op1);
@@ -221,11 +221,12 @@ impl<'a> SsaRenamer<'a> {
                     self.rename_operand(v);
                 }
             }
-            Rvalue::New(_, args) => {
+            Rvalue::New(_, args) | Rvalue::Closure(_, args) => {
                 for arg in args {
                     self.rename_operand(arg);
                 }
             }
+            Rvalue::EnvLoad(_) => {}
         }
     }
 

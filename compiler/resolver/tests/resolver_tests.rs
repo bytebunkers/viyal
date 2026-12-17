@@ -108,3 +108,32 @@ fn test_missing_file() {
     assert!(result.is_err());
     assert!(result.unwrap_err().message.contains("Failed to read file"));
 }
+
+#[test]
+fn test_package_dependency_import() {
+    let base = std::env::temp_dir().join("viyal_pkg_resolver_test");
+    let pkg_dir = base.join("greeter_pkg");
+    let app_dir = base.join("app");
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(pkg_dir.join("src")).unwrap();
+    fs::create_dir_all(app_dir.join("src")).unwrap();
+
+    fs::write(
+        pkg_dir.join("src").join("lib.vyl"),
+        "export class Greeter { void hi() {} }\n",
+    )
+    .unwrap();
+    let main_path = app_dir.join("src").join("main.vyl");
+    fs::write(
+        &main_path,
+        "import { Greeter } from \"greeter_pkg\";\nvoid main() { var g = new Greeter(); }\n",
+    )
+    .unwrap();
+
+    let mut linker = ModuleLinker::new();
+    linker.add_package_root("greeter_pkg".to_string(), pkg_dir);
+    let program = linker.link(&main_path).expect("Package link failed");
+    assert_eq!(program.declarations.len(), 2);
+
+    let _ = fs::remove_dir_all(&base);
+}

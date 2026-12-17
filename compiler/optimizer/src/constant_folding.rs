@@ -16,13 +16,12 @@ pub fn fold_function(func: &mut MirFunction) {
 
 fn fold_block(block: &mut BasicBlock) {
     for stmt in &mut block.statements {
-        if let Statement::Assign(_, rvalue) = stmt {
-            if let Rvalue::BinaryOp(op, Operand::Constant(left_lit), Operand::Constant(right_lit)) =
-                rvalue
-            {
-                if let Some(result) = evaluate_binary_op(op, left_lit, right_lit) {
-                    *rvalue = Rvalue::Use(Operand::Constant(result));
-                }
+        let Statement::Assign(_, rvalue) = stmt;
+        if let Rvalue::BinaryOp(op, Operand::Constant(left_lit), Operand::Constant(right_lit)) =
+            rvalue
+        {
+            if let Some(result) = evaluate_binary_op(op, left_lit, right_lit) {
+                *rvalue = Rvalue::Use(Operand::Constant(result));
             }
         }
     }

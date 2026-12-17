@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[derive(Debug)]
 pub struct LinkError {
     pub message: String,
     pub path: PathBuf,
@@ -14,6 +15,13 @@ pub struct ModuleLinker {
     /// Files currently being resolved — used to detect circular imports.
     resolving: HashSet<PathBuf>,
     merged_decls: Vec<Spanned<Decl>>,
+    package_roots: HashMap<String, PathBuf>,
+}
+
+impl Default for ModuleLinker {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ModuleLinker {
@@ -22,6 +30,49 @@ impl ModuleLinker {
             visited: HashSet::new(),
             resolving: HashSet::new(),
             merged_decls: Vec::new(),
+            package_roots: HashMap::new(),
+        }
+    }
+
+    pub fn add_package_root(&mut self, name: String, path: PathBuf) {
+        self.package_roots.insert(name, path);
+    }
+
+    fn resolve_import_path(&self, file_path: &Path, path: &str) -> PathBuf {
+        let mut parts = path.splitn(2, '/');
+        if let Some(pkg) = parts.next() {
+            if let Some(pkg_root) = self.package_roots.get(pkg) {
+                if let Some(rest) = parts.next() {
+                    let candidate_src = pkg_root.join("src").join(rest);
+                    let candidate_src = if candidate_src.extension().is_none() {
+                        candidate_src.with_extension("vyl")
+                    } else {
+                        candidate_src
+                    };
+                    if candidate_src.exists() {
+                        return candidate_src;
+                    }
+                    let candidate_root = pkg_root.join(rest);
+                    return if candidate_root.extension().is_none() {
+                        candidate_root.with_extension("vyl")
+                    } else {
+                        candidate_root
+                    };
+                } else {
+                    let lib_vyl = pkg_root.join("src").join("lib.vyl");
+                    if lib_vyl.exists() {
+                        return lib_vyl;
+                    }
+                    return pkg_root.join("src").join("main.vyl");
+                }
+            }
+        }
+
+        let import_path = file_path.parent().unwrap_or(Path::new("")).join(path);
+        if import_path.extension().is_none() {
+            import_path.with_extension("vyl")
+        } else {
+            import_path
         }
     }
 
@@ -100,13 +151,7 @@ impl ModuleLinker {
 
         for decl in &program.declarations {
             if let Decl::Import { path, items } = &decl.node {
-                // Resolve path relative to current file
-                let import_path = file_path.parent().unwrap_or(Path::new("")).join(path);
-                let import_path = if import_path.extension().is_none() {
-                    import_path.with_extension("vyl")
-                } else {
-                    import_path
-                };
+                let import_path = self.resolve_import_path(file_path, path);
 
                 let import_abs = import_path
                     .canonicalize()
@@ -197,6 +242,12 @@ impl Renamer {
             Type::Nullable(inner) => self.rename_type(inner),
             Type::Result(inner) => self.rename_type(inner),
             Type::Option(inner) => self.rename_type(inner),
+            Type::Function(params, ret) => {
+                for p in params {
+                    self.rename_type(p);
+                }
+                self.rename_type(ret);
+            }
         }
     }
 
@@ -364,7 +415,16 @@ impl Renamer {
                     self.visit_expr(body);
                 }
             }
-            Expr::Try(e) => self.visit_expr(e),
+            Expr::Try(e) | Expr::Await(e) | Expr::Unary(_, e) => self.visit_expr(e),
+            Expr::Lambda { params, return_type, body } => {
+                for p in params {
+                    self.rename_type(&mut p.param_type);
+                }
+                if let Some(rt) = return_type {
+                    self.rename_type(rt);
+                }
+                self.visit_stmt(body);
+            }
             Expr::UnwrapOrElse(e, stmt) => {
                 self.visit_expr(e);
                 self.visit_stmt(stmt);

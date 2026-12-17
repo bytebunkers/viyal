@@ -54,7 +54,7 @@ pub fn publish_diagnostics(connection: &Connection, uri: Url, text: String) {
     connection.sender.send(Message::Notification(not)).unwrap();
 }
 
-fn byte_offset_to_position(text: &str, offset: usize) -> Position {
+pub fn byte_offset_to_position(text: &str, offset: usize) -> Position {
     let mut line = 0;
     let mut col = 0;
     for (i, c) in text.chars().enumerate() {

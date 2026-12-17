@@ -75,4 +75,8 @@ impl<T> GcAllocator<T> {
         }
         swept_count
     }
+
+    pub fn live_count(&self) -> usize {
+        self.objects.iter().filter(|o| o.is_some()).count()
+    }
 }

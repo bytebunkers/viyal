@@ -30,7 +30,10 @@ fn print_usage() {
     );
     println!("  viyal format <file.vyl>   - Format a Viyal program");
     println!("  viyal analyze <file.vyl>  - Run static analysis on a Viyal program");
-    println!("  viyal lsp                - Start the Language Server");
+    println!("  viyal add <pkg> <path>    - Add a path dependency to viyal.toml");
+    println!("  viyal install             - Resolve dependencies and update viyal.lock");
+    println!("  viyal lsp                 - Start the Language Server");
+    println!("  viyal --version           - Print CLI version");
 }
 fn span_to_line_col(source: &str, span_start: usize) -> (usize, usize) {
     let mut line = 1;
@@ -49,10 +52,22 @@ fn span_to_line_col(source: &str, span_start: usize) -> (usize, usize) {
     (line, col)
 }
 
+fn create_linker() -> ModuleLinker {
+    let mut linker = ModuleLinker::new();
+    if let Ok(root) = pub_tool::find_project_root() {
+        if let Ok(deps) = pub_tool::resolve_dependency_map(&root) {
+            for (name, path) in deps {
+                linker.add_package_root(name, path);
+            }
+        }
+    }
+    linker
+}
+
 fn execute_file(file_path: &str, use_mir: bool, use_jit: bool) -> bool {
     let source = fs::read_to_string(file_path).unwrap_or_default();
 
-    let mut linker = ModuleLinker::new();
+    let mut linker = create_linker();
     let program = match linker.link(Path::new(file_path)) {
         Ok(p) => p,
         Err(e) => {
@@ -137,7 +152,7 @@ fn execute_file(file_path: &str, use_mir: bool, use_jit: bool) -> bool {
 fn execute_tests(file_path: &str) -> bool {
     let source = fs::read_to_string(file_path).unwrap_or_default();
 
-    let mut linker = ModuleLinker::new();
+    let mut linker = create_linker();
     let program = match linker.link(Path::new(file_path)) {
         Ok(p) => p,
         Err(e) => {
@@ -405,7 +420,7 @@ fn main() {
             let file_path = &args[2];
             let _source = fs::read_to_string(file_path).unwrap_or_default();
 
-            let mut linker = ModuleLinker::new();
+            let mut linker = create_linker();
             let program = match linker.link(Path::new(file_path)) {
                 Ok(p) => p,
                 Err(e) => {
@@ -498,7 +513,7 @@ fn main() {
             
             let source = fs::read_to_string(&file_path).unwrap_or_default();
 
-            let mut linker = ModuleLinker::new();
+            let mut linker = create_linker();
             let program = match linker.link(Path::new(&file_path)) {
                 Ok(p) => p,
                 Err(e) => {
@@ -518,8 +533,19 @@ fn main() {
             }
 
             if is_release {
-                use_clang = true;
-                println!("Building {} (release) via Clang C Codegen...", file_path);
+                println!("Building {} (release) via Cranelift AOT...", file_path);
+                let mir_builder = MirBuilder::new();
+                let mut mir_program = mir_builder.build(&program);
+                mir_program = optimize(mir_program);
+                let out_path = Path::new("output");
+                match backend::aot::compile_aot(&mir_program, out_path) {
+                    Ok(()) => {}
+                    Err(e) => {
+                        eprintln!("AOT Build Error: {}", e);
+                        process::exit(1);
+                    }
+                }
+                return;
             } else {
                 println!("Compiling {} to native binary...", file_path);
             }
@@ -600,6 +626,54 @@ fn main() {
                 eprintln!("LSP server error: {}", e);
                 process::exit(1);
             }
+        }
+        "add" => {
+            if args.len() < 4 {
+                eprintln!("Usage: viyal add <package> <path>");
+                process::exit(1);
+            }
+            let pkg = &args[2];
+            let path = &args[3];
+            match pub_tool::find_project_root() {
+                Ok(root) => {
+                    if let Err(e) = pub_tool::add_dependency(
+                        &root,
+                        pkg,
+                        pub_tool::DependencySpec::Path {
+                            path: path.clone(),
+                        },
+                    ) {
+                        eprintln!("Error adding dependency: {}", e);
+                        process::exit(1);
+                    }
+                    println!("Added dependency `{}` -> {}", pkg, path);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    process::exit(1);
+                }
+            }
+        }
+        "install" => match pub_tool::find_project_root() {
+            Ok(root) => match pub_tool::resolve_dependencies(&root) {
+                Ok(paths) => {
+                    println!(
+                        "Resolved {} dependencies and updated viyal.lock.",
+                        paths.len()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Install error: {}", e);
+                    process::exit(1);
+                }
+            },
+            Err(e) => {
+                eprintln!("Error: {}", e);
+                process::exit(1);
+            }
+        },
+        "--version" | "-V" | "version" => {
+            println!("viyal {}", env!("CARGO_PKG_VERSION"));
         }
         _ => {
             eprintln!("Unknown command: {}", command);

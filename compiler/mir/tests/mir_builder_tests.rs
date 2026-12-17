@@ -1,4 +1,3 @@
-use ast::Program;
 use mir::builder::MirBuilder;
 use mir::ir::{Operand, Rvalue, Statement, Terminator};
 use parser::Parser;
@@ -118,4 +117,25 @@ fn test_mir_return_expr() {
         } => {}
         _ => panic!("Expected Return terminator with value 100"),
     }
+}
+
+#[test]
+fn test_mir_hir_safe_access_and_match_binding() {
+    let mir = build_mir(
+        r#"
+        class Box(int v) {}
+        int test(int x) {
+            var b = new Box(x);
+            var safe = b?.v ?? 0;
+            return match safe {
+                0 => 1,
+                other => other + 2,
+            };
+        }
+    "#,
+    );
+    assert!(mir.functions.contains_key("test"));
+    let func = &mir.functions["test"];
+    assert!(func.locals.iter().any(|l| l.name.as_deref() == Some("other")));
+    assert!(func.basic_blocks.len() > 2);
 }

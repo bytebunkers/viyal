@@ -12,6 +12,7 @@ pub struct Spanned<T> {
 pub enum Expr {
     Literal(Literal),
     Identifier(String),
+    Unary(UnaryOp, Box<Spanned<Expr>>),
     Binary(Box<Spanned<Expr>>, BinaryOp, Box<Spanned<Expr>>),
     Call(Box<Spanned<Expr>>, Vec<Type>, Vec<Spanned<Expr>>),
     PropertyAccess(Box<Spanned<Expr>>, String),
@@ -27,6 +28,12 @@ pub enum Expr {
     UnwrapOrElse(Box<Spanned<Expr>>, Box<Spanned<Stmt>>),
     This,
     Super,
+    Await(Box<Spanned<Expr>>),
+    Lambda {
+        params: Vec<Param>,
+        return_type: Option<Type>,
+        body: Box<Spanned<Stmt>>,
+    },
     Match(Box<Spanned<Expr>>, Vec<(MatchPattern, Spanned<Expr>)>),
 }
 
@@ -47,6 +54,12 @@ pub enum Literal {
 }
 
 #[derive(Debug, PartialEq, Clone)]
+pub enum UnaryOp {
+    Neg,
+    Not,
+}
+
+#[derive(Debug, PartialEq, Clone)]
 pub enum BinaryOp {
     Add,
     Sub,
@@ -58,6 +71,8 @@ pub enum BinaryOp {
     Greater,
     LessEq,
     GreaterEq,
+    And,
+    Or,
     Assign,
 }
 
@@ -132,6 +147,7 @@ pub struct Method {
     pub type_params: Vec<String>,
     pub params: Vec<Param>,
     pub body: Spanned<Stmt>,
+    pub is_async: bool,
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -148,6 +164,7 @@ pub enum Type {
     Nullable(Box<Type>),
     Result(Box<Type>),
     Option(Box<Type>),
+    Function(Vec<Type>, Box<Type>),
 }
 
 impl std::fmt::Display for Type {
@@ -172,6 +189,16 @@ impl std::fmt::Display for Type {
             Type::Nullable(inner) => write!(f, "{}?", inner),
             Type::Result(inner) => write!(f, "Result<{}>", inner),
             Type::Option(inner) => write!(f, "Option<{}>", inner),
+            Type::Function(params, ret) => {
+                write!(f, "fn(")?;
+                for (i, p) in params.iter().enumerate() {
+                    if i > 0 {
+                        write!(f, ", ")?;
+                    }
+                    write!(f, "{}", p)?;
+                }
+                write!(f, ") -> {}", ret)
+            }
         }
     }
 }

@@ -44,6 +44,8 @@ pub enum Token {
     Async,
     #[token("await")]
     Await,
+    #[token("fn")]
+    Fn,
     #[token("true")]
     True,
     #[token("false")]
@@ -128,6 +130,10 @@ pub enum Token {
     DoubleQuestion,
     #[token("?.")]
     QuestionDot,
+    #[token("&&")]
+    AndAnd,
+    #[token("||")]
+    OrOr,
     #[token("or")]
     Or,
 

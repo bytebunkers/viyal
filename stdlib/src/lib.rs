@@ -1,6 +1,7 @@
 use vm::object::NativeBinding;
 use vm::vm::VM;
 
+pub mod channel;
 pub mod fs;
 pub mod http;
 pub mod io;
@@ -161,6 +162,20 @@ pub fn register_stdlib(vm: &mut VM) {
             ("parseInt", 1, str::parse_int),
             ("parseFloat", 1, str::parse_float),
             ("chars", 1, str::chars),
+        ],
+    );
+
+    // channel module (structured concurrency channels)
+    vm.register_module(
+        "channel",
+        vec![
+            ("create", 0, channel::channel_new),
+            ("new", 0, channel::channel_new),
+            ("bounded", 1, channel::channel_new),
+            ("send", 2, channel::channel_send),
+            ("recv", 1, channel::channel_recv),
+            ("tryRecv", 1, channel::channel_try_recv),
+            ("close", 1, channel::channel_close),
         ],
     );
 }

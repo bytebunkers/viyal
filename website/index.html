@@ -1,159 +1,509 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Viyal is a fast, dynamically-typed, bytecode-compiled programming language. It features sound null safety, hot reloading, and built-in structured concurrency for modern development." />
-    <meta name="keywords" content="Viyal, programming language, bytecode compiler, structured concurrency, null safety, hot reloading, Rust, dynamically typed, development" />
-    <meta name="author" content="Viyal Team" />
-    <meta property="og:title" content="Viyal Programming Language | Fast, Safe & Concurrent" />
-    <meta property="og:description" content="A fast, dynamically-typed, bytecode-compiled programming language featuring sound null safety, hot reloading, and structured concurrency." />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://viyal.bytebunkers.com/" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Viyal Programming Language | Fast, Safe & Concurrent" />
-    <meta name="twitter:description" content="A fast, dynamically-typed, bytecode-compiled programming language featuring sound null safety, hot reloading, and structured concurrency." />
-    <link rel="canonical" href="https://viyal.bytebunkers.com/" />
-    <title>Viyal Programming Language | Fast, Safe & Concurrent</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./style.css">
-  </head>
-  <body>
-    <!-- Navbar -->
-    <nav class="navbar">
-      <div class="logo">
-        <a href="index.html" style="text-decoration: none; display: flex; align-items: center; gap: 0.75rem; color: inherit;">
-          <div class="logo-icon">V</div>
-          Viyal
-        </a>
-      </div>
-      <div class="nav-links">
-        <a href="index.html#features">Features</a>
-        <a href="index.html#syntax">Syntax</a>
-        <a href="docs.html">Documentation</a>
-        <a href="index.html#download" class="btn-primary-small github-version">Download v0.1.0</a>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Viyal Programming Language — Null-Safe, Bytecode VM, Cranelift JIT &amp; Native AOT</title>
+  <meta name="description" content="Viyal v0.3.0 is a statically typed, null-safe programming language powered by a Bytecode VM, Cranelift JIT, Native AOT binaries, MIR SSA optimizer, lexical closures, generics, and async channels.">
+  <meta name="keywords" content="Viyal, Viyal programming language, Cranelift JIT, Native AOT compiler, bytecode VM, null safety, static typing, MIR SSA, package manager, LSP, async channels, Rust compiler">
+  <meta name="author" content="ByteBunkers">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#080a0f">
+  <link rel="canonical" href="https://viyal.bytebunkers.com/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/favicon.svg">
+  <link rel="manifest" href="/site.webmanifest">
+
+  <!-- Open Graph / Social -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Viyal Programming Language">
+  <meta property="og:url" content="https://viyal.bytebunkers.com/">
+  <meta property="og:title" content="Viyal Programming Language — Fast, Null-Safe &amp; Native AOT">
+  <meta property="og:description" content="Expressive syntax meets systems speed: Bytecode VM + GC, Cranelift JIT, Native AOT binaries, sound null safety, generics, closures, and full LSP tooling in v0.3.0.">
+  <meta property="og:image" content="https://viyal.bytebunkers.com/og-image.svg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Viyal v0.3.0 Programming Language — Bytecode VM, Cranelift JIT &amp; Native AOT">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Viyal Programming Language — Fast, Null-Safe &amp; Native AOT">
+  <meta name="twitter:description" content="Statically typed, null-safe language with Bytecode VM, Cranelift JIT, Native AOT, lexical closures, generics, and async channels.">
+  <meta name="twitter:image" content="https://viyal.bytebunkers.com/og-image.svg">
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://viyal.bytebunkers.com/#website",
+        "name": "Viyal Programming Language",
+        "url": "https://viyal.bytebunkers.com/",
+        "description": "Official documentation, downloads, and language overview for the Viyal programming language."
+      },
+      {
+        "@type": ["SoftwareApplication", "ComputerLanguage"],
+        "@id": "https://viyal.bytebunkers.com/#viyal",
+        "name": "Viyal",
+        "softwareVersion": "0.3.0",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, Linux, macOS",
+        "url": "https://viyal.bytebunkers.com/",
+        "downloadUrl": "https://github.com/bytebunkers/viyal/releases",
+        "codeRepository": "https://github.com/bytebunkers/viyal",
+        "programmingLanguage": "Rust",
+        "description": "A statically typed, null-safe programming language with a Stack Bytecode VM + GC, Cranelift JIT execution, Native AOT compilation, MIR SSA optimization, closures, generics, async/await, and a built-in LSP toolchain.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://viyal.bytebunkers.com/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does Viyal execute code?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Viyal lowers source code through its AST, semantic checker, and SSA-optimized MIR into three backends: a Stack Bytecode VM with Mark-Sweep GC by default (viyal run), a Cranelift JIT compiler (viyal run --jit), and standalone Native AOT machine executables (viyal build --release)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Viyal guarantee null safety?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Types are non-nullable by default. Nullable values use T?, must be narrowed with null-conditional access (?.) or fallback handlers (or { ... }), and are checked statically during semantic analysis before execution."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Viyal include a package manager and IDE support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Viyal ships with integrated pub commands (viyal add, viyal install, and viyal.lock), a Language Server Protocol server (viyal lsp), code formatter (viyal format), static analyzer (viyal analyze), and interactive debugger (viyal debug)."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="navbar">
+    <nav class="container nav-content" aria-label="Primary navigation">
+      <a href="/" class="logo" aria-label="Viyal home">
+        <span class="logo-icon" aria-hidden="true">V</span>
+        <span>Viyal</span>
+      </a>
+
+      <button class="mobile-menu-btn" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="primary-nav">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+
+      <div class="nav-links" id="primary-nav">
+        <a href="#backends">Backends</a>
+        <a href="#features">Features</a>
+        <a href="#pipeline">Architecture</a>
+        <a href="/docs.html">Docs</a>
+        <a href="https://github.com/bytebunkers/viyal" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="#download" class="btn btn-primary btn-sm">Download <span class="github-version">v0.3.0</span></a>
       </div>
     </nav>
+  </header>
 
-    <!-- Hero Section -->
-    <header class="hero">
-      <div class="hero-bg-glow"></div>
-      <div class="hero-content">
-        <div class="badge github-version">v0.1.0 Alpha is live</div>
-        <h1>The Language for the <span class="text-gradient">Future</span></h1>
-        <p>Viyal is a fast, dynamically typed, bytecode-compiled programming language featuring sound null safety, hot reloading, and built-in structured concurrency.</p>
-        <div class="hero-actions">
-          <a href="#download" class="btn-primary">Download Windows Build</a>
-          <a href="https://github.com/bytebunkers/viyal" target="_blank" rel="noopener noreferrer" class="btn-secondary" aria-label="View Viyal on GitHub">View on GitHub</a>
+  <main id="main-content">
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="badge">
+          <span class="badge-dot" aria-hidden="true"></span>
+          <span>Viyal <span class="github-version">v0.3.0</span> &mdash; Bytecode VM, Cranelift JIT &amp; Native AOT</span>
         </div>
-      </div>
-    </header>
 
-    <!-- Features Section -->
-    <section id="features" class="features">
-      <div class="section-header">
-        <h2>Why Viyal?</h2>
-        <p>Designed for developer happiness and raw performance.</p>
-      </div>
-      <div class="features-grid">
-        <div class="feature-card">
-          <div class="feature-icon">⚡</div>
-          <h3>Lightning Fast VM</h3>
-          <p>Powered by a custom bytecode compiler and stack-based Virtual Machine written in Rust.</p>
+        <h1>Expressive Clarity.<br><span class="text-gradient">Native Machine Speed.</span></h1>
+
+        <p class="hero-subtitle">
+          A statically typed, null-safe programming language featuring a Stack Bytecode VM, Cranelift JIT, Native AOT binaries, lexical closures, generics, and async channels.
+        </p>
+
+        <div class="hero-cta">
+          <a href="#download" class="btn btn-primary">Download Viyal <span class="github-version">v0.3.0</span></a>
+          <a href="/docs.html" class="btn btn-secondary">Read the Documentation</a>
         </div>
-        <div class="feature-card">
-          <div class="feature-icon">🛡️</div>
-          <h3>Sound Null Safety</h3>
-          <p>Eliminate NullPointerExceptions at runtime with a strict, flow-sensitive type checker.</p>
+
+        <div class="quickstart-bar" role="region" aria-label="Quick start command">
+          <span class="quickstart-prompt" aria-hidden="true">$</span>
+          <code class="quickstart-cmd">viyal run hello.vyl --jit</code>
+          <button class="copy-btn" type="button" data-copy="viyal run hello.vyl --jit" aria-label="Copy quickstart command">Copy</button>
         </div>
-        <div class="feature-card">
-          <div class="feature-icon">🔄</div>
-          <h3>Hot Reloading</h3>
-          <p>Instantly see your changes without restarting the state using the built-in watcher.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">🧵</div>
-          <h3>Structured Concurrency</h3>
-          <p>Write safe concurrent code using lightweight tasks and channels, inspired by Go and Kotlin.</p>
+
+        <div class="metrics-strip" aria-label="Compiler capabilities">
+          <div class="metric-item">
+            <span class="metric-value">3 Backends</span>
+            <span class="metric-label">VM, Cranelift JIT &amp; AOT</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-value">100% Null-Safe</span>
+            <span class="metric-label">T? checked at compile time</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-value">MIR + SSA</span>
+            <span class="metric-label">Constant folding &amp; DCE</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-value">Batteries Included</span>
+            <span class="metric-label">LSP, fmt, pub &amp; debugger</span>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Syntax Section -->
-    <section id="syntax" class="syntax-section">
-      <div class="section-header">
-        <h2>Beautiful, Familiar Syntax</h2>
-        <p>If you know C, JS, or Dart, you'll feel right at home.</p>
-      </div>
-      
-      <div class="code-showcase">
-        <div class="code-tabs">
-          <button class="tab active" data-target="code-hello">Hello World</button>
-          <button class="tab" data-target="code-vars">Variables</button>
-          <button class="tab" data-target="code-loops">Loops</button>
-        </div>
-        
-        <div class="code-content active" id="code-hello">
-          <button class="copy-btn">Copy</button>
-          <pre><code>void main() {
-    print("Welcome to Viyal!");
-    print(add(10, 20));
+    <section class="showcase-section" aria-label="Interactive code examples">
+      <div class="container">
+        <div class="code-showcase">
+          <div class="code-window-bar">
+            <div class="window-dots" aria-hidden="true">
+              <span class="window-dot dot-red"></span>
+              <span class="window-dot dot-amber"></span>
+              <span class="window-dot dot-green"></span>
+            </div>
+
+            <div class="code-tabs" role="tablist" aria-label="Viyal syntax examples">
+              <button class="tab active" type="button" role="tab" aria-selected="true" data-target="code-hello">null-safety.vyl</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-target="code-closures">closures-oop.vyl</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-target="code-loops">control-flow.vyl</button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-target="code-async">async-channels.vyl</button>
+            </div>
+
+            <button class="copy-btn" type="button" id="showcaseCopyBtn" aria-label="Copy displayed Viyal code">Copy</button>
+          </div>
+
+          <div class="code-body">
+<pre id="code-hello" class="code-content active"><code class="language-c">// Non-null by default; explicit optionals via T?
+fn greet(string? name) {
+    var who = name or { "Developer" };
+    print("Hello, ${who}!");
 }
 
-fn add(a, b) {
-    return a + b;
+fn main() {
+    var mut runs = 0;
+    runs += 1;
+
+    greet("Viyal v0.3.0");
+    greet(null);
+    print("Completed run #${runs}");
 }</code></pre>
-        </div>
 
-        <div class="code-content" id="code-vars">
-          <button class="copy-btn">Copy</button>
-          <pre><code>let name = "Viyal";
-let version = 0.1;
-let is_cool = true;
-let arr = [1, 2, 3];
-let map = {"key": "value"};
+<pre id="code-closures" class="code-content"><code class="language-c">// Generics, interfaces, and lexical closures
+interface Printable {
+    fn show();
+}
 
-print(name + " " + string(version));</code></pre>
-        </div>
+class Box&lt;T&gt; implements Printable {
+    T item;
+    fn init(T item) { this.item = item; }
+    fn show() { print("Box holding item"); }
+}
 
-        <div class="code-content" id="code-loops">
-          <button class="copy-btn">Copy</button>
-          <pre><code>void main() {
-    // Range loop
-    for i in 0..5 {
-        print(i);
+fn makeCounter(int start) {
+    var mut count = start;
+    return fn(int step) =&gt; {
+        count += step;
+        return count;
+    };
+}
+
+fn main() {
+    var boxed = Box&lt;int&gt;(42);
+    boxed.show();
+    var next = makeCounter(10);
+    print("Next counter: ${next(5)}");
+}</code></pre>
+
+<pre id="code-loops" class="code-content"><code class="language-c">// Exhaustive pattern matching &amp; range iteration
+fn classify(int status) =&gt; match status {
+    200 =&gt; "OK",
+    404 =&gt; "Not Found",
+    _ =&gt; "Other"
+};
+
+fn main() {
+    var items = ["vm", "jit", "aot"];
+    for target in items {
+        print("Target: ${target}");
     }
-    
-    // Iterating over arrays
-    let arr = [10, 20, 30];
-    for x in arr {
-        print(x);
+
+    for i in 1..4 {
+        print("Pass ${i}: ${classify(200)}");
     }
 }</code></pre>
+
+<pre id="code-async" class="code-content"><code class="language-c">// Cooperative async tasks &amp; typed channels
+async fn fetchMetric(int id) {
+    return id * 25;
+}
+
+fn main() {
+    var ch = channel();
+    var metric = await fetchMetric(4);
+    ch.send(metric);
+
+    var received = ch.recv();
+    print("Telemetry score: ${received}");
+}</code></pre>
+          </div>
+
+          <div class="code-window-footer">
+            <span>Execute with VM (<code class="mono">viyal run</code>), JIT (<code class="mono">--jit</code>), or AOT (<code class="mono">viyal build --release</code>)</span>
+            <a href="/docs.html">Explore Language Guide &rarr;</a>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Download Section -->
+    <section id="backends" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Execution Modes</span>
+          <h2>One Codebase, <span class="text-gradient">Three Backends</span></h2>
+          <p>Iterate instantaneously with the Stack Bytecode VM, accelerate hot code via Cranelift JIT, or ship standalone native executables.</p>
+        </div>
+
+        <div class="backends-grid">
+          <article class="backend-card reveal">
+            <span class="backend-tag">Default Engine</span>
+            <h3>Stack Bytecode VM + GC</h3>
+            <p>Compiles source straight into compact bytecode instructions executed on a fast stack virtual machine with automatic Mark-Sweep garbage collection.</p>
+            <code class="backend-cmd mono">$ viyal run app.vyl</code>
+          </article>
+
+          <article class="backend-card featured reveal">
+            <span class="backend-tag">Cranelift Powered</span>
+            <h3>High-Speed JIT</h3>
+            <p>Translates SSA-optimized MIR directly into native machine instructions in memory at runtime for near-C loop and numeric performance.</p>
+            <code class="backend-cmd mono">$ viyal run app.vyl --jit</code>
+          </article>
+
+          <article class="backend-card reveal">
+            <span class="backend-tag">Production Binary</span>
+            <h3>Native AOT Executable</h3>
+            <p>Emits standalone native object files and links zero-dependency system binaries ready for production deployment on Windows, Linux, or macOS.</p>
+            <code class="backend-cmd mono">$ viyal build --release</code>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Core Language</span>
+          <h2>Engineered for <span class="text-gradient">Safety &amp; Flow</span></h2>
+          <p>Designed to eliminate entire classes of runtime surprises while keeping your code concise, readable, and refactor-friendly.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card reveal">
+            <div class="feature-icon" aria-hidden="true">&#128737;</div>
+            <h3>Sound Null Safety</h3>
+            <p>Values are non-nullable by default. Mark optional state explicitly with <code>T?</code> and handle absence cleanly via <code>?.</code> and <code>or { ... }</code>.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon" aria-hidden="true">&#128274;</div>
+            <h3>Immutability First</h3>
+            <p>Declarations using <code>var</code> lock bindings against accidental reassignment; opt in explicitly with <code>var mut</code> when state needs to change.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon" aria-hidden="true">&#955;</div>
+            <h3>Lexical Closures</h3>
+            <p>First-class anonymous functions <code>fn(int x) =&gt; ...</code> capture enclosing locals safely via compiler upvalue analysis across both VM and JIT.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon" aria-hidden="true">&#129513;</div>
+            <h3>Generics &amp; OOP</h3>
+            <p>Build reusable abstractions with parameterized classes like <code>Box&lt;T&gt;</code>, single inheritance via <code>extends</code>, and behavioral <code>interface</code> contracts.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon" aria-hidden="true">&#9889;</div>
+            <h3>Async &amp; Channels</h3>
+            <p>Write clean non-blocking workflows with built-in <code>async</code>/<code>await</code> primitives and message passing over lightweight <code>channel()</code> pipelines.</p>
+          </article>
+
+          <article class="feature-card reveal">
+            <div class="feature-icon" aria-hidden="true">&#128230;</div>
+            <h3>Unified Toolchain</h3>
+            <p>Ships as one coherent binary featuring package management (<code>viyal add</code>), <code>viyal.lock</code>, formatter, analyzer, debugger, and LSP.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="pipeline" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">Compiler Architecture</span>
+          <h2>Transparent <span class="text-gradient">SSA-MIR Pipeline</span></h2>
+          <p>Every stage from source lexing to Cranelift code generation is cleanly factored, statically verified, and inspectable right from the CLI.</p>
+        </div>
+
+        <div class="pipeline-card reveal">
+          <div class="pipeline-steps">
+            <div class="pipeline-stage">
+              <span class="pipeline-num">01 / FRONTEND</span>
+              <h4>Lexer &amp; AST</h4>
+              <p>Tokenizes source with span tracking and parses into a structured Abstract Syntax Tree.</p>
+            </div>
+            <div class="pipeline-stage">
+              <span class="pipeline-num">02 / CHECKER</span>
+              <h4>Type &amp; Null Check</h4>
+              <p>Enforces static types, generics instantiation, immutability rules, and strict null safety.</p>
+            </div>
+            <div class="pipeline-stage">
+              <span class="pipeline-num">03 / LOWERING</span>
+              <h4>SSA-Form MIR</h4>
+              <p>Transforms AST into Mid-level IR with basic blocks, control-flow edges, and SSA form.</p>
+            </div>
+            <div class="pipeline-stage">
+              <span class="pipeline-num">04 / OPTIMIZER</span>
+              <h4>IR Passes</h4>
+              <p>Runs constant folding, copy propagation, and dead code elimination across MIR blocks.</p>
+            </div>
+            <div class="pipeline-stage">
+              <span class="pipeline-num">05 / CODEGEN</span>
+              <h4>VM, JIT or AOT</h4>
+              <p>Targets the Mark-Sweep Bytecode VM, Cranelift runtime JIT, or linked native binaries.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="tooling-grid">
+          <div class="tool-pill reveal">
+            <code class="mono">viyal lsp</code>
+            <p>Full Language Server Protocol diagnostics, completions, hover info, and go-to-definition.</p>
+          </div>
+          <div class="tool-pill reveal">
+            <code class="mono">viyal format</code>
+            <p>Opinionated source code formatting so every Viyal project follows a clean, uniform style.</p>
+          </div>
+          <div class="tool-pill reveal">
+            <code class="mono">viyal add / install</code>
+            <p>Reproducible dependency resolution backed by deterministic <code>viyal.lock</code> manifests.</p>
+          </div>
+          <div class="tool-pill reveal">
+            <code class="mono">viyal analyze / debug</code>
+            <p>Static analysis and interactive VM stepping debugger built right into the standard CLI.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-eyebrow">FAQ</span>
+          <h2>Common <span class="text-gradient">Questions</span></h2>
+          <p>Everything you need to know before compiling your first Viyal project.</p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>How does Viyal execute code across VM, JIT, and AOT?</summary>
+            <div class="faq-answer">
+              Every program passes through Viyal&apos;s semantic type/null checker and SSA MIR optimizer first. From there, <code>viyal run</code> executes compact bytecode on a Mark-Sweep GC stack VM, <code>--jit</code> compiles MIR live through Cranelift, and <code>viyal build --release</code> emits standalone native machine executables.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>How does compile-time null safety work in Viyal?</summary>
+            <div class="faq-answer">
+              Every type (like <code>int</code> or <code>string</code>) cannot hold <code>null</code> by default. Only types explicitly marked nullable (<code>string?</code>) can be null, and the compiler requires safe handling via null-conditional access (<code>?.</code>) or fallback expressions (<code>or { ... }</code>).
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Is Viyal suitable for multi-file projects and libraries?</summary>
+            <div class="faq-answer">
+              Yes. Viyal supports module imports across files, public visibility modifiers (<code>pub</code>), standardized <code>viyal.lock</code> dependency graphs via <code>viyal add</code> / <code>viyal install</code>, and editor integration via <code>viyal lsp</code>.
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
     <section id="download" class="cta-section">
-      <h2>Ready to start building?</h2>
-      <p>Download the standalone Windows binary and get started in seconds. No dependencies required.</p>
-      <a href="/viyal-v0.1.0-windows.zip" class="btn-primary large github-version github-windows-download">Download v0.1.0 (Windows)</a>
-    </section>
-
-    <!-- Footer -->
-    <footer>
-      <div class="footer-content">
-        <div class="logo">
-          <div class="logo-icon">V</div>
-          Viyal
+      <div class="container">
+        <div class="cta-card">
+          <h2>Start Building with <span class="text-gradient">Viyal <span class="github-version">v0.3.0</span></span></h2>
+          <p>Grab the latest release binary or explore the full compiler and language guide.</p>
+          <div class="cta-actions">
+            <a href="https://github.com/bytebunkers/viyal/releases" class="btn btn-primary github-windows-download" target="_blank" rel="noopener noreferrer">Download Latest Release</a>
+            <a href="/docs.html" class="btn btn-secondary">Browse Documentation</a>
+            <a href="https://github.com/bytebunkers/viyal" class="btn btn-secondary github-release-link" target="_blank" rel="noopener noreferrer">Release Notes on GitHub</a>
+          </div>
         </div>
-        <p>&copy; 2026 Viyal Programming Language. All rights reserved.</p>
       </div>
-    </footer>
+    </section>
+  </main>
 
-    <script type="module" src="./main.js"></script>
-  </body>
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="/" class="logo">
+            <span class="logo-icon" aria-hidden="true">V</span>
+            <span>Viyal</span>
+          </a>
+          <p>Modern statically typed language combining null safety, lexical closures, SSA-MIR optimizations, and Cranelift JIT/AOT code generation.</p>
+        </div>
+
+        <div class="footer-links">
+          <div class="footer-col">
+            <h4>Language</h4>
+            <ul>
+              <li><a href="#backends">Execution Modes</a></li>
+              <li><a href="#features">Safety &amp; Features</a></li>
+              <li><a href="#pipeline">MIR Architecture</a></li>
+              <li><a href="#faq">FAQ</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h4>Resources</h4>
+            <ul>
+              <li><a href="/docs.html">Documentation</a></li>
+              <li><a href="/docs.html#install">Installation</a></li>
+              <li><a href="/docs.html#cli">CLI Reference</a></li>
+              <li><a href="https://github.com/bytebunkers/viyal" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; 2026 ByteBunkers &mdash; Viyal Programming Language</span>
+        <span class="mono">Current release: <span class="github-version">v0.3.0</span></span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./main.js"></script>
+</body>
 </html>

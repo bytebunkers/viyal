@@ -66,8 +66,14 @@ pub enum Rvalue {
     IndexAssign(Operand, Operand, Operand),
     /// Try operator (e.g., try expr)
     Try(Operand),
+    /// Await expression (e.g., await future)
+    Await(Operand),
     /// Object allocation (e.g., new Class(args))
     New(String, Vec<Operand>),
+    /// Closure allocation (lifted function name, captured values)
+    Closure(String, Vec<Operand>),
+    /// Load captured value at index from closure environment local 0
+    EnvLoad(usize),
 }
 
 #[derive(Debug, Clone)]

@@ -307,6 +307,8 @@ impl CGenerator {
                     ast::BinaryOp::Greater => " > ",
                     ast::BinaryOp::LessEq => " <= ",
                     ast::BinaryOp::GreaterEq => " >= ",
+                    ast::BinaryOp::And => " && ",
+                    ast::BinaryOp::Or => " || ",
                     ast::BinaryOp::Assign => " = ",
                 };
                 self.output.push_str(op_str);
@@ -382,6 +384,14 @@ impl CGenerator {
             }
             Expr::Identifier(id) => {
                 self.output.push_str(id);
+            }
+            Expr::Unary(op, inner) => {
+                match op {
+                    ast::UnaryOp::Neg => self.output.push_str("(-"),
+                    ast::UnaryOp::Not => self.output.push_str("(!"),
+                }
+                self.visit_expr(&inner.node)?;
+                self.output.push_str(")");
             }
             _ => {
                 self.output.push_str("/* Unimplemented Expr */");

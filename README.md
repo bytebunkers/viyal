@@ -20,13 +20,13 @@ However, Viyal is **not** a Dart clone. It introduces carefully designed improve
 - Data-processing and general software development
 
 ## Development Milestones
-This project is currently in **Phase M0 (Research)**. The development roadmap is strictly phased:
-1. Lexer & Parser
-2. Interpreter
-3. Static Type Checker
-4. Bytecode VM
-5. Native Backend (AOT)
-6. Ecosystem (Package manager, LSP, Formatter)
+Viyal is at **v0.3.0**. Completed and active components include:
+1. Lexer, Parser, HIR (Desugaring & Generic Monomorphization), and Static Type Checker
+2. AST Interpreter, Bytecode Compiler, Stack VM, and Mark-and-Sweep GC
+3. MIR & SSA Optimizer (`SCCP`, `Constant Folding`, `LVN`, `DCE`)
+4. Cranelift JIT (`viyal run --jit`) and Native AOT (`viyal build --release`)
+5. Async/Await & Structured Concurrency (`rt_async`, `concurrency`, `channel` stdlib)
+6. Ecosystem Tooling (`viyal` CLI, `pub` manifest/lockfile manager, `lsp` diagnostics/hover/completion/definition, `formatter`, `analyzer`, `debugger`)
 
 Please see `docs/ROADMAP.md` for a complete breakdown of all 15 milestones.
 

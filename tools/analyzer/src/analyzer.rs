@@ -156,8 +156,11 @@ impl Analyzer {
                     self.visit_expr(&val.node);
                 }
             }
-            Expr::Try(inner) => {
+            Expr::Try(inner) | Expr::Await(inner) | Expr::Unary(_, inner) => {
                 self.visit_expr(&inner.node);
+            }
+            Expr::Lambda { body, .. } => {
+                self.visit_stmt(&body.node);
             }
             Expr::UnwrapOrElse(inner, block) => {
                 self.visit_expr(&inner.node);

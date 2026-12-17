@@ -15,18 +15,17 @@ pub fn run(mut func: MirFunction) -> MirFunction {
     for block in &mut func.basic_blocks {
         let mut value_table: HashMap<String, Local> = HashMap::new();
         for stmt in &mut block.statements {
-            if let Statement::Assign(dest, rvalue) = stmt {
-                // We only perform CSE on side-effect-free, deterministic Rvalues.
-                if is_pure(rvalue) {
-                    let key = canonicalize(rvalue);
-                    if let Some(existing_local) = value_table.get(&key) {
-                        // We found a redundant computation!
-                        // Replace this Rvalue with a simple use of the existing local.
-                        *rvalue = Rvalue::Use(Operand::Copy(*existing_local));
-                    } else {
-                        // First time seeing this computation in this block
-                        value_table.insert(key, *dest);
-                    }
+            let Statement::Assign(dest, rvalue) = stmt;
+            // We only perform CSE on side-effect-free, deterministic Rvalues.
+            if is_pure(rvalue) {
+                let key = canonicalize(rvalue);
+                if let Some(existing_local) = value_table.get(&key) {
+                    // We found a redundant computation!
+                    // Replace this Rvalue with a simple use of the existing local.
+                    *rvalue = Rvalue::Use(Operand::Copy(*existing_local));
+                } else {
+                    // First time seeing this computation in this block
+                    value_table.insert(key, *dest);
                 }
             }
         }
@@ -47,9 +46,12 @@ fn is_pure(rvalue: &Rvalue) -> bool {
         | Rvalue::Array(_)
         | Rvalue::Map(_)
         | Rvalue::New(_, _)
+        | Rvalue::Closure(_, _)
+        | Rvalue::EnvLoad(_)
         | Rvalue::PropertyAssign(_, _, _)
         | Rvalue::IndexAssign(_, _, _)
-        | Rvalue::Try(_) => false,
+        | Rvalue::Try(_)
+        | Rvalue::Await(_) => false,
     }
 }
 

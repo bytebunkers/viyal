@@ -1,38 +1,24 @@
 //! MIR → Cranelift IR translator.
 //!
-//! This is the core of the dual-mode backend. It is generic over `M: Module`,
-//! meaning the exact same translation logic is reused for both:
-//!   - `JITModule`  (debug / `viyal run`)
-//!   - `ObjectModule` (release / `viyal build --release`)
-//!
-//! ## Two-pass compilation
-//!
-//! To support cross-function calls, compilation is split into two passes:
-//!
-//! **Pass 1 — `declare_mir_function`**: Registers every function's signature with
-//! the module. No IR is generated. All functions are visible to each other after
-//! this pass completes.
-//!
-//! **Pass 2 — `compile_mir_function`**: Generates Cranelift IR for the function
-//! body, using the pre-declared `FuncId` map to resolve call targets.
+//! Shared by both `JITModule` (`viyal run --jit`) and `ObjectModule` (`viyal build --release`).
 
 use cranelift_codegen::Context;
 use cranelift_codegen::ir::{
-    AbiParam, Block, Function, InstBuilder, UserFuncName, Value, condcodes::IntCC, types,
+    AbiParam, Block, Function, InstBuilder, MemFlags, TrapCode, UserFuncName, Value,
+    condcodes::{FloatCC, IntCC},
+    types,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
-use cranelift_module::{FuncId, Linkage, Module};
+use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module};
 
 use ast::{BinaryOp, Literal, Type};
 use mir::ir::{MirFunction, MirProgram, Operand, Rvalue, Statement, Terminator};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 // ─── Type Mapping ────────────────────────────────────────────────────────────
 
 /// Map a Viyal `ast::Type` to a Cranelift scalar type.
-/// For the MVP we support `int` (i64), `double`/`float` (f64), and `bool` (i8).
-/// Everything else (objects, strings) is represented as a pointer-sized integer.
 pub fn viyal_type_to_cl(ty: &Option<Type>) -> Option<types::Type> {
     match ty {
         Some(Type::Named(n, _)) => match n.as_str() {
@@ -40,47 +26,78 @@ pub fn viyal_type_to_cl(ty: &Option<Type>) -> Option<types::Type> {
             "int" | "Int" => Some(types::I64),
             "double" | "float" | "Float" | "Double" => Some(types::F64),
             "bool" | "Bool" => Some(types::I8),
-            _ => Some(types::I64), // All objects treated as opaque pointers for now
+            _ => Some(types::I64),
         },
         _ => Some(types::I64),
     }
 }
 
+fn is_string_type(ty: &Type) -> bool {
+    matches!(ty, Type::Named(n, _) if n == "String")
+}
+
 // ─── FunctionTranslator ───────────────────────────────────────────────────────
 
-/// Translates a single `MirFunction` into Cranelift instructions.
 pub struct FunctionTranslator<'a> {
     pub builder: FunctionBuilder<'a>,
-    /// Maps `mir::Local` index → Cranelift `Variable`.
-    vars: HashMap<usize, Variable>,
-    /// Maps `mir::BasicBlock` id → Cranelift `Block`.
+    vars: HashMap<usize, (Variable, types::Type)>,
     blocks: HashMap<usize, Block>,
-    /// Pre-declared FuncRefs for all functions (populated by Pass 1 and `module.declare_func_in_func`).
-    /// Used to emit cross-function call instructions.
     func_refs: HashMap<String, cranelift_codegen::ir::FuncRef>,
-    /// Access to the full program for struct size/field offset lookups.
+    data_refs: HashMap<String, cranelift_codegen::ir::GlobalValue>,
     pub mir_program: &'a MirProgram,
 }
 
 impl<'a> FunctionTranslator<'a> {
-    pub fn new(builder: FunctionBuilder<'a>, func_refs: HashMap<String, cranelift_codegen::ir::FuncRef>, mir_program: &'a MirProgram) -> Self {
+    pub fn new(
+        builder: FunctionBuilder<'a>,
+        func_refs: HashMap<String, cranelift_codegen::ir::FuncRef>,
+        data_refs: HashMap<String, cranelift_codegen::ir::GlobalValue>,
+        mir_program: &'a MirProgram,
+    ) -> Self {
         Self {
             builder,
             vars: HashMap::new(),
             blocks: HashMap::new(),
             func_refs,
+            data_refs,
             mir_program,
         }
     }
 
-    /// Full translation entry point for one `MirFunction`.
+    fn coerce_val(&mut self, val: Value, target_ty: types::Type) -> Value {
+        let cur_ty = self.builder.func.dfg.value_type(val);
+        if cur_ty == target_ty {
+            return val;
+        }
+        match (cur_ty, target_ty) {
+            (types::I8, types::I64) => self.builder.ins().uextend(types::I64, val),
+            (types::I64, types::I8) => self.builder.ins().ireduce(types::I8, val),
+            (types::I64, types::F64) => self.builder.ins().fcvt_from_sint(types::F64, val),
+            (types::F64, types::I64) => self.builder.ins().fcvt_to_sint(types::I64, val),
+            _ => val,
+        }
+    }
+
+    fn operand_ast_type(&self, operand: &Operand, mir_fn: &MirFunction) -> Option<Type> {
+        match operand {
+            Operand::Constant(lit) => match lit {
+                Literal::Integer(_) => Some(Type::Named("int".to_string(), Vec::new())),
+                Literal::Float(_) => Some(Type::Named("double".to_string(), Vec::new())),
+                Literal::Boolean(_) => Some(Type::Named("bool".to_string(), Vec::new())),
+                Literal::String(_) => Some(Type::Named("String".to_string(), Vec::new())),
+                Literal::Null => None,
+            },
+            Operand::Copy(local) => mir_fn.locals.get(local.0).map(|d| d.ty.clone()),
+        }
+    }
+
     pub fn translate(mut self, mir_fn: &MirFunction) {
         // 1. Declare a Cranelift Variable for every MIR local.
         for (idx, local_decl) in mir_fn.locals.iter().enumerate() {
             let var = Variable::from_u32(idx as u32);
             let cl_type = viyal_type_to_cl(&Some(local_decl.ty.clone())).unwrap_or(types::I64);
             self.builder.declare_var(var, cl_type);
-            self.vars.insert(idx, var);
+            self.vars.insert(idx, (var, cl_type));
         }
 
         // 2. Pre-create a Cranelift Block for every MIR basic block.
@@ -98,11 +115,11 @@ impl<'a> FunctionTranslator<'a> {
             .append_block_params_for_function_params(entry_block);
         self.builder.switch_to_block(entry_block);
 
-        // Initialize param locals from entry block params.
         for (param_idx, &local) in mir_fn.params.iter().enumerate() {
             let val = self.builder.block_params(entry_block)[param_idx];
-            let var = Variable::from_u32(local.0 as u32);
-            self.builder.def_var(var, val);
+            if let Some(&(var, _)) = self.vars.get(&local.0) {
+                self.builder.def_var(var, val);
+            }
         }
 
         // 4. Translate each basic block.
@@ -122,81 +139,199 @@ impl<'a> FunctionTranslator<'a> {
         self.builder.finalize();
     }
 
-    // ─── Statement ───────────────────────────────────────────────────────────
-
     fn translate_stmt(&mut self, stmt: &Statement, mir_fn: &MirFunction) {
         match stmt {
             Statement::Assign(local, rvalue) => {
-                let val = self.translate_rvalue(rvalue, mir_fn);
-                let var = Variable::from_u32(local.0 as u32);
-                self.builder.def_var(var, val);
+                let raw_val = self.translate_rvalue(rvalue, mir_fn);
+                if let Some(&(var, target_ty)) = self.vars.get(&local.0) {
+                    let coerced = self.coerce_val(raw_val, target_ty);
+                    self.builder.def_var(var, coerced);
+                }
             }
         }
     }
-
-    // ─── Rvalue ──────────────────────────────────────────────────────────────
 
     fn translate_rvalue(&mut self, rvalue: &Rvalue, mir_fn: &MirFunction) -> Value {
         match rvalue {
             Rvalue::Use(operand) => self.translate_operand(operand),
 
             Rvalue::BinaryOp(op, lhs, rhs) => {
-                let l = self.translate_operand(lhs);
-                let r = self.translate_operand(rhs);
-                match op {
-                    BinaryOp::Add => self.builder.ins().iadd(l, r),
-                    BinaryOp::Sub => self.builder.ins().isub(l, r),
-                    BinaryOp::Mul => self.builder.ins().imul(l, r),
-                    BinaryOp::Div => self.builder.ins().sdiv(l, r),
-                    BinaryOp::Eq => {
-                        let res = self.builder.ins().icmp(IntCC::Equal, l, r);
-                        self.builder.ins().uextend(types::I64, res)
+                let l_raw = self.translate_operand(lhs);
+                let r_raw = self.translate_operand(rhs);
+                let l_ast = self.operand_ast_type(lhs, mir_fn);
+                let r_ast = self.operand_ast_type(rhs, mir_fn);
+                let is_str = l_ast.as_ref().is_some_and(is_string_type)
+                    || r_ast.as_ref().is_some_and(is_string_type);
+
+                if is_str && matches!(op, BinaryOp::Add | BinaryOp::Eq | BinaryOp::NotEq) {
+                    let l_ptr = self.coerce_val(l_raw, types::I64);
+                    let r_ptr = self.coerce_val(r_raw, types::I64);
+                    match op {
+                        BinaryOp::Add => {
+                            if let Some(&fref) = self.func_refs.get("viyal_str_concat") {
+                                let call = self.builder.ins().call(fref, &[l_ptr, r_ptr]);
+                                return self.builder.inst_results(call)[0];
+                            }
+                        }
+                        BinaryOp::Eq => {
+                            if let Some(&fref) = self.func_refs.get("viyal_str_eq") {
+                                let call = self.builder.ins().call(fref, &[l_ptr, r_ptr]);
+                                return self.builder.inst_results(call)[0];
+                            }
+                        }
+                        BinaryOp::NotEq => {
+                            if let Some(&fref) = self.func_refs.get("viyal_str_eq") {
+                                let call = self.builder.ins().call(fref, &[l_ptr, r_ptr]);
+                                let eq = self.builder.inst_results(call)[0];
+                                let one = self.builder.ins().iconst(types::I8, 1);
+                                return self.builder.ins().bxor(eq, one);
+                            }
+                        }
+                        _ => {}
                     }
-                    BinaryOp::NotEq => {
-                        let res = self.builder.ins().icmp(IntCC::NotEqual, l, r);
-                        self.builder.ins().uextend(types::I64, res)
+                }
+
+                let l_ty = self.builder.func.dfg.value_type(l_raw);
+                let r_ty = self.builder.func.dfg.value_type(r_raw);
+                let is_float = l_ty == types::F64 || r_ty == types::F64;
+
+                if is_float {
+                    let l = self.coerce_val(l_raw, types::F64);
+                    let r = self.coerce_val(r_raw, types::F64);
+                    match op {
+                        BinaryOp::Add => self.builder.ins().fadd(l, r),
+                        BinaryOp::Sub => self.builder.ins().fsub(l, r),
+                        BinaryOp::Mul => self.builder.ins().fmul(l, r),
+                        BinaryOp::Div => self.builder.ins().fdiv(l, r),
+                        BinaryOp::Eq => self.builder.ins().fcmp(FloatCC::Equal, l, r),
+                        BinaryOp::NotEq => self.builder.ins().fcmp(FloatCC::NotEqual, l, r),
+                        BinaryOp::Less => self.builder.ins().fcmp(FloatCC::LessThan, l, r),
+                        BinaryOp::Greater => self.builder.ins().fcmp(FloatCC::GreaterThan, l, r),
+                        BinaryOp::LessEq => {
+                            self.builder.ins().fcmp(FloatCC::LessThanOrEqual, l, r)
+                        }
+                        BinaryOp::GreaterEq => {
+                            self.builder.ins().fcmp(FloatCC::GreaterThanOrEqual, l, r)
+                        }
+                        BinaryOp::And => self.builder.ins().band(l, r),
+                        BinaryOp::Or => self.builder.ins().bor(l, r),
+                        BinaryOp::Assign => r,
                     }
-                    BinaryOp::Less => {
-                        let res = self.builder.ins().icmp(IntCC::SignedLessThan, l, r);
-                        self.builder.ins().uextend(types::I64, res)
+                } else {
+                    let l = self.coerce_val(l_raw, types::I64);
+                    let r = self.coerce_val(r_raw, types::I64);
+                    match op {
+                        BinaryOp::Add => self.builder.ins().iadd(l, r),
+                        BinaryOp::Sub => self.builder.ins().isub(l, r),
+                        BinaryOp::Mul => self.builder.ins().imul(l, r),
+                        BinaryOp::Div => self.builder.ins().sdiv(l, r),
+                        BinaryOp::Eq => self.builder.ins().icmp(IntCC::Equal, l, r),
+                        BinaryOp::NotEq => self.builder.ins().icmp(IntCC::NotEqual, l, r),
+                        BinaryOp::Less => self.builder.ins().icmp(IntCC::SignedLessThan, l, r),
+                        BinaryOp::Greater => {
+                            self.builder.ins().icmp(IntCC::SignedGreaterThan, l, r)
+                        }
+                        BinaryOp::LessEq => {
+                            self.builder.ins().icmp(IntCC::SignedLessThanOrEqual, l, r)
+                        }
+                        BinaryOp::GreaterEq => {
+                            self.builder.ins().icmp(IntCC::SignedGreaterThanOrEqual, l, r)
+                        }
+                        BinaryOp::And => self.builder.ins().band(l, r),
+                        BinaryOp::Or => self.builder.ins().bor(l, r),
+                        BinaryOp::Assign => r,
                     }
-                    BinaryOp::Greater => {
-                        let res = self.builder.ins().icmp(IntCC::SignedGreaterThan, l, r);
-                        self.builder.ins().uextend(types::I64, res)
-                    }
-                    BinaryOp::LessEq => {
-                        let res = self.builder.ins().icmp(IntCC::SignedLessThanOrEqual, l, r);
-                        self.builder.ins().uextend(types::I64, res)
-                    }
-                    BinaryOp::GreaterEq => {
-                        let res = self.builder.ins().icmp(IntCC::SignedGreaterThanOrEqual, l, r);
-                        self.builder.ins().uextend(types::I64, res)
-                    }
-                    BinaryOp::Assign => r,
                 }
             }
 
-            // ── Cross-function call ───────────────────────────────────────────
-            //
-            // `Rvalue::Call { func: Operand::Constant(Literal::String(name)), args }`
-            // is emitted by the MIR builder for direct named function calls.
-            // We look up the pre-declared FuncId, build an ExtFuncData entry, then
-            // emit a `call` instruction.
             Rvalue::Call { func, args } => {
-                // Resolve callee name from the operand.
                 let callee_name = match func {
                     Operand::Constant(Literal::String(s)) => s.clone(),
                     Operand::Copy(local) => {
-                        // Indirect call — not yet supported; emit safe zero placeholder.
-                        let _ = self.translate_operand(&Operand::Copy(*local));
-                        return self.builder.ins().iconst(types::I64, 0);
+                        // Indirect closure call: layout is [fn_ptr, cap_0, cap_1, ...]
+                        let raw_closure = self.translate_operand(&Operand::Copy(*local));
+                        let closure_ptr = self.coerce_val(raw_closure, types::I64);
+                        let fn_ptr = self.builder.ins().load(
+                            types::I64,
+                            MemFlags::trusted(),
+                            closure_ptr,
+                            0,
+                        );
+                        let mut sig = cranelift_codegen::ir::Signature::new(
+                            self.builder.func.signature.call_conv,
+                        );
+                        sig.params.push(AbiParam::new(types::I64)); // __env
+                        let mut call_args = vec![closure_ptr];
+                        for a in args {
+                            let v = self.translate_operand(a);
+                            let v_ty = self.builder.func.dfg.value_type(v);
+                            sig.params.push(AbiParam::new(v_ty));
+                            call_args.push(v);
+                        }
+                        sig.returns.push(AbiParam::new(types::I64));
+                        let sig_ref = self.builder.import_signature(sig);
+                        let call = self
+                            .builder
+                            .ins()
+                            .call_indirect(sig_ref, fn_ptr, &call_args);
+                        let results = self.builder.inst_results(call);
+                        return if results.is_empty() {
+                            self.builder.ins().iconst(types::I64, 0)
+                        } else {
+                            results[0]
+                        };
                     }
                     _ => return self.builder.ins().iconst(types::I64, 0),
                 };
 
+                // Dispatch typed print helpers when calling `print`
+                if callee_name == "print" && !args.is_empty() {
+                    let arg_val = self.translate_operand(&args[0]);
+                    let arg_cl_ty = self.builder.func.dfg.value_type(arg_val);
+                    let arg_ast_ty = self.operand_ast_type(&args[0], mir_fn);
+                    let helper_name = if arg_cl_ty == types::F64 {
+                        "print_f64"
+                    } else if arg_cl_ty == types::I8 {
+                        "print_bool"
+                    } else if arg_ast_ty.as_ref().is_some_and(is_string_type) {
+                        "print_str"
+                    } else {
+                        "print"
+                    };
+
+                    if let Some(&func_ref) = self
+                        .func_refs
+                        .get(helper_name)
+                        .or_else(|| self.func_refs.get("print"))
+                    {
+                        let call = self.builder.ins().call(func_ref, &[arg_val]);
+                        let results = self.builder.inst_results(call);
+                        return if results.is_empty() {
+                            self.builder.ins().iconst(types::I64, 0)
+                        } else {
+                            results[0]
+                        };
+                    }
+                }
+
                 if let Some(&func_ref) = self.func_refs.get(&callee_name) {
-                    let arg_vals: Vec<Value> =
-                        args.iter().map(|a| self.translate_operand(a)).collect();
+                    let target_sig = &self.builder.func.dfg.ext_funcs[func_ref].signature;
+                    let sig_params: Vec<types::Type> = self.builder.func.dfg.signatures[*target_sig]
+                        .params
+                        .iter()
+                        .map(|p| p.value_type)
+                        .collect();
+
+                    let mut arg_vals = Vec::with_capacity(args.len());
+                    for (i, a) in args.iter().enumerate() {
+                        let v = self.translate_operand(a);
+                        let coerced = if let Some(&expected_ty) = sig_params.get(i) {
+                            self.coerce_val(v, expected_ty)
+                        } else {
+                            v
+                        };
+                        arg_vals.push(coerced);
+                    }
                     let call = self.builder.ins().call(func_ref, &arg_vals);
                     let results = self.builder.inst_results(call);
                     if results.is_empty() {
@@ -205,8 +340,6 @@ impl<'a> FunctionTranslator<'a> {
                         results[0]
                     }
                 } else {
-                    // Unknown function — safe zero placeholder.
-                    // Should not occur after a successful typecheck pass.
                     self.builder.ins().iconst(types::I64, 0)
                 }
             }
@@ -226,7 +359,6 @@ impl<'a> FunctionTranslator<'a> {
                 if let Some(&func_ref) = self.func_refs.get(&callee_name) {
                     let mut arg_vals: Vec<Value> = vec![self.translate_operand(obj)];
                     arg_vals.extend(args.iter().map(|a| self.translate_operand(a)));
-                    
                     let call = self.builder.ins().call(func_ref, &arg_vals);
                     let results = self.builder.inst_results(call);
                     if results.is_empty() {
@@ -241,19 +373,20 @@ impl<'a> FunctionTranslator<'a> {
 
             Rvalue::New(class_name, args) => {
                 if let Some(class) = self.mir_program.classes.get(class_name) {
-                    let size = class.fields.len() as i64 * 8;
+                    let size = (class.fields.len().max(1) as i64) * 8;
                     let size_val = self.builder.ins().iconst(types::I64, size);
-                    
+
                     if let Some(&malloc_ref) = self.func_refs.get("malloc") {
                         let call = self.builder.ins().call(malloc_ref, &[size_val]);
                         let ptr = self.builder.inst_results(call)[0];
-                        
-                        // Initialize fields with args (if mapped 1:1)
+
                         for (i, arg) in args.iter().enumerate() {
                             if i < class.fields.len() {
                                 let arg_val = self.translate_operand(arg);
                                 let offset = (i * 8) as i32;
-                                self.builder.ins().store(cranelift_codegen::ir::MemFlags::trusted(), arg_val, ptr, offset);
+                                self.builder
+                                    .ins()
+                                    .store(MemFlags::trusted(), arg_val, ptr, offset);
                             }
                         }
                         ptr
@@ -264,9 +397,9 @@ impl<'a> FunctionTranslator<'a> {
                     self.builder.ins().iconst(types::I64, 0)
                 }
             }
+
             Rvalue::PropertyAccess(obj, prop) => {
                 let ptr = self.translate_operand(obj);
-                
                 let class_name = if let Operand::Copy(local) = obj {
                     if let Type::Named(name, _) = &mir_fn.locals[local.0].ty {
                         Some(name.clone())
@@ -276,22 +409,27 @@ impl<'a> FunctionTranslator<'a> {
                 } else {
                     None
                 };
-                
+
                 if let Some(class_name) = class_name {
                     if let Some(class) = self.mir_program.classes.get(&class_name) {
                         if let Some(idx) = class.fields.iter().position(|f| f == prop) {
                             let offset = (idx * 8) as i32;
-                            return self.builder.ins().load(types::I64, cranelift_codegen::ir::MemFlags::trusted(), ptr, offset);
+                            return self.builder.ins().load(
+                                types::I64,
+                                MemFlags::trusted(),
+                                ptr,
+                                offset,
+                            );
                         }
                     }
                 }
-                
+
                 self.builder.ins().iconst(types::I64, 0)
             }
+
             Rvalue::PropertyAssign(obj, prop, val_op) => {
                 let ptr = self.translate_operand(obj);
                 let val = self.translate_operand(val_op);
-                
                 let class_name = if let Operand::Copy(local) = obj {
                     if let Type::Named(name, _) = &mir_fn.locals[local.0].ty {
                         Some(name.clone())
@@ -301,95 +439,198 @@ impl<'a> FunctionTranslator<'a> {
                 } else {
                     None
                 };
-                
+
                 if let Some(class_name) = class_name {
                     if let Some(class) = self.mir_program.classes.get(&class_name) {
                         if let Some(idx) = class.fields.iter().position(|f| f == prop) {
                             let offset = (idx * 8) as i32;
-                            self.builder.ins().store(cranelift_codegen::ir::MemFlags::trusted(), val, ptr, offset);
+                            self.builder
+                                .ins()
+                                .store(MemFlags::trusted(), val, ptr, offset);
                             return val;
                         }
                     }
                 }
-                
+
                 self.builder.ins().iconst(types::I64, 0)
             }
+
             Rvalue::Array(elements) => {
                 let len = elements.len() as i64;
-                let size_bytes = 8 + len * 8; // 8 bytes for length, plus elements
+                let size_bytes = 8 + len * 8;
                 if let Some(&malloc_ref) = self.func_refs.get("malloc") {
                     let size_val = self.builder.ins().iconst(types::I64, size_bytes);
                     let call = self.builder.ins().call(malloc_ref, &[size_val]);
                     let ptr = self.builder.inst_results(call)[0];
-                    
-                    // store length at offset 0
+
                     let len_val = self.builder.ins().iconst(types::I64, len);
-                    self.builder.ins().store(cranelift_codegen::ir::MemFlags::trusted(), len_val, ptr, 0);
-                    
-                    // store elements
+                    self.builder
+                        .ins()
+                        .store(MemFlags::trusted(), len_val, ptr, 0);
+
                     for (i, el) in elements.iter().enumerate() {
                         let el_val = self.translate_operand(el);
+                        let el_i64 = self.coerce_val(el_val, types::I64);
                         let offset = 8 + (i as i32) * 8;
-                        self.builder.ins().store(cranelift_codegen::ir::MemFlags::trusted(), el_val, ptr, offset);
+                        self.builder
+                            .ins()
+                            .store(MemFlags::trusted(), el_i64, ptr, offset);
                     }
                     ptr
                 } else {
                     self.builder.ins().iconst(types::I64, 0)
                 }
             }
+
             Rvalue::Map(pairs) => {
-                let len = pairs.len() as i64;
-                let size_bytes = 8 + len * 16; // length + (key, value) pairs
-                if let Some(&malloc_ref) = self.func_refs.get("malloc") {
-                    let size_val = self.builder.ins().iconst(types::I64, size_bytes);
-                    let call = self.builder.ins().call(malloc_ref, &[size_val]);
-                    let ptr = self.builder.inst_results(call)[0];
-                    
-                    let len_val = self.builder.ins().iconst(types::I64, len);
-                    self.builder.ins().store(cranelift_codegen::ir::MemFlags::trusted(), len_val, ptr, 0);
-                    
-                    for (i, (k, v)) in pairs.iter().enumerate() {
-                        let k_val = self.translate_operand(k);
-                        let v_val = self.translate_operand(v);
-                        let offset_k = 8 + (i as i32) * 16;
-                        let offset_v = 8 + (i as i32) * 16 + 8;
-                        self.builder.ins().store(cranelift_codegen::ir::MemFlags::trusted(), k_val, ptr, offset_k);
-                        self.builder.ins().store(cranelift_codegen::ir::MemFlags::trusted(), v_val, ptr, offset_v);
+                if let Some(&new_ref) = self.func_refs.get("viyal_map_new") {
+                    let cap = self.builder.ins().iconst(types::I64, (pairs.len().max(4)) as i64);
+                    let call = self.builder.ins().call(new_ref, &[cap]);
+                    let map_ptr = self.builder.inst_results(call)[0];
+                    if let Some(&set_ref) = self.func_refs.get("viyal_map_set") {
+                        for (k, v) in pairs {
+                            let k_raw = self.translate_operand(k);
+                            let k_val = self.coerce_val(k_raw, types::I64);
+                            let v_raw = self.translate_operand(v);
+                            let v_val = self.coerce_val(v_raw, types::I64);
+                            self.builder.ins().call(set_ref, &[map_ptr, k_val, v_val]);
+                        }
                     }
-                    ptr
-                } else {
-                    self.builder.ins().iconst(types::I64, 0)
+                    return map_ptr;
                 }
+                self.builder.ins().iconst(types::I64, 0)
             }
+
             Rvalue::Index(arr, idx) => {
+                let is_map = matches!(
+                    self.operand_ast_type(arr, mir_fn),
+                    Some(Type::Map(_, _))
+                );
                 let ptr = self.translate_operand(arr);
-                let idx_val = self.translate_operand(idx);
-                // Compute address: ptr + 8 + idx_val * 8
-                // Note: For MVP, we assume it's an Array. A Map would require a linear scan loop in Cranelift.
+                let idx_raw = self.translate_operand(idx);
+                let idx_val = self.coerce_val(idx_raw, types::I64);
+
+                if is_map {
+                    if let Some(&get_ref) = self.func_refs.get("viyal_map_get") {
+                        let call = self.builder.ins().call(get_ref, &[ptr, idx_val]);
+                        return self.builder.inst_results(call)[0];
+                    }
+                }
+
+                // Emit bounds check: 0 <= idx < len
+                let len_val = self
+                    .builder
+                    .ins()
+                    .load(types::I64, MemFlags::trusted(), ptr, 0);
+                let in_bounds =
+                    self.builder
+                        .ins()
+                        .icmp(IntCC::UnsignedLessThan, idx_val, len_val);
+                let ok_block = self.builder.create_block();
+                let oob_block = self.builder.create_block();
+                self.builder.ins().brif(in_bounds, ok_block, &[], oob_block, &[]);
+
+                self.builder.switch_to_block(oob_block);
+                self.builder.ins().trap(TrapCode::unwrap_user(2));
+
+                self.builder.switch_to_block(ok_block);
                 let eight = self.builder.ins().iconst(types::I64, 8);
                 let offset = self.builder.ins().imul(idx_val, eight);
                 let ptr_plus_offset = self.builder.ins().iadd(ptr, offset);
-                self.builder.ins().load(types::I64, cranelift_codegen::ir::MemFlags::trusted(), ptr_plus_offset, 8)
+                self.builder
+                    .ins()
+                    .load(types::I64, MemFlags::trusted(), ptr_plus_offset, 8)
             }
+
             Rvalue::IndexAssign(arr, idx, val_op) => {
+                let is_map = matches!(
+                    self.operand_ast_type(arr, mir_fn),
+                    Some(Type::Map(_, _))
+                );
                 let ptr = self.translate_operand(arr);
-                let idx_val = self.translate_operand(idx);
+                let idx_raw = self.translate_operand(idx);
+                let idx_val = self.coerce_val(idx_raw, types::I64);
                 let val = self.translate_operand(val_op);
-                
+
+                if is_map {
+                    if let Some(&set_ref) = self.func_refs.get("viyal_map_set") {
+                        let val_i64 = self.coerce_val(val, types::I64);
+                        self.builder.ins().call(set_ref, &[ptr, idx_val, val_i64]);
+                        return val;
+                    }
+                }
+
+                let len_val = self
+                    .builder
+                    .ins()
+                    .load(types::I64, MemFlags::trusted(), ptr, 0);
+                let in_bounds =
+                    self.builder
+                        .ins()
+                        .icmp(IntCC::UnsignedLessThan, idx_val, len_val);
+                let ok_block = self.builder.create_block();
+                let oob_block = self.builder.create_block();
+                self.builder.ins().brif(in_bounds, ok_block, &[], oob_block, &[]);
+
+                self.builder.switch_to_block(oob_block);
+                self.builder.ins().trap(TrapCode::unwrap_user(2));
+
+                self.builder.switch_to_block(ok_block);
                 let eight = self.builder.ins().iconst(types::I64, 8);
                 let offset = self.builder.ins().imul(idx_val, eight);
                 let ptr_plus_offset = self.builder.ins().iadd(ptr, offset);
-                
-                self.builder.ins().store(cranelift_codegen::ir::MemFlags::trusted(), val, ptr_plus_offset, 8);
+                self.builder
+                    .ins()
+                    .store(MemFlags::trusted(), val, ptr_plus_offset, 8);
                 val
             }
+
             Rvalue::Length(arr) => {
                 let ptr = self.translate_operand(arr);
-                self.builder.ins().load(types::I64, cranelift_codegen::ir::MemFlags::trusted(), ptr, 0)
+                self.builder
+                    .ins()
+                    .load(types::I64, MemFlags::trusted(), ptr, 0)
             }
-            // Higher-level rvalues are emitted
-            // as zero placeholders for the MVP.
-            _ => self.builder.ins().iconst(types::I64, 0),
+
+            Rvalue::Try(inner) | Rvalue::Await(inner) => self.translate_operand(inner),
+
+            Rvalue::Closure(fn_name, captures) => {
+                let total_bytes = ((1 + captures.len()) * 8) as i64;
+                if let (Some(&malloc_ref), Some(&fn_ref)) =
+                    (self.func_refs.get("malloc"), self.func_refs.get(fn_name))
+                {
+                    let size_val = self.builder.ins().iconst(types::I64, total_bytes);
+                    let call = self.builder.ins().call(malloc_ref, &[size_val]);
+                    let ptr = self.builder.inst_results(call)[0];
+                    let fn_ptr = self.builder.ins().func_addr(types::I64, fn_ref);
+                    self.builder
+                        .ins()
+                        .store(MemFlags::trusted(), fn_ptr, ptr, 0);
+                    for (i, cap) in captures.iter().enumerate() {
+                        let cap_raw = self.translate_operand(cap);
+                        let cap_val = self.coerce_val(cap_raw, types::I64);
+                        let offset = ((i + 1) * 8) as i32;
+                        self.builder
+                            .ins()
+                            .store(MemFlags::trusted(), cap_val, ptr, offset);
+                    }
+                    ptr
+                } else {
+                    self.builder.ins().iconst(types::I64, 0)
+                }
+            }
+
+            Rvalue::EnvLoad(idx) => {
+                let env_ptr = if let Some(&(var, _)) = self.vars.get(&0) {
+                    self.builder.use_var(var)
+                } else {
+                    self.builder.ins().iconst(types::I64, 0)
+                };
+                let offset = ((idx + 1) * 8) as i32;
+                self.builder
+                    .ins()
+                    .load(types::I64, MemFlags::trusted(), env_ptr, offset)
+            }
         }
     }
 
@@ -398,28 +639,44 @@ impl<'a> FunctionTranslator<'a> {
             Operand::Constant(lit) => match lit {
                 Literal::Integer(i) => self.builder.ins().iconst(types::I64, *i),
                 Literal::Float(f) => self.builder.ins().f64const(*f),
-                Literal::Boolean(b) => self.builder.ins().iconst(types::I8, if *b { 1 } else { 0 }),
-                Literal::String(_) | Literal::Null => self.builder.ins().iconst(types::I64, 0),
+                Literal::Boolean(b) => {
+                    self.builder
+                        .ins()
+                        .iconst(types::I8, if *b { 1 } else { 0 })
+                }
+                Literal::String(s) => {
+                    if let Some(&gv) = self.data_refs.get(s) {
+                        self.builder.ins().symbol_value(types::I64, gv)
+                    } else {
+                        self.builder.ins().iconst(types::I64, 0)
+                    }
+                }
+                Literal::Null => self.builder.ins().iconst(types::I64, 0),
             },
             Operand::Copy(local) => {
-                let var = Variable::from_u32(local.0 as u32);
-                self.builder.use_var(var)
+                if let Some(&(var, _)) = self.vars.get(&local.0) {
+                    self.builder.use_var(var)
+                } else {
+                    self.builder.ins().iconst(types::I64, 0)
+                }
             }
         }
     }
 
-    // ─── Terminator ──────────────────────────────────────────────────────────
-
-    fn translate_terminator(&mut self, term: &Terminator, _mir_fn: &MirFunction) {
+    fn translate_terminator(&mut self, term: &Terminator, mir_fn: &MirFunction) {
         match term {
             Terminator::Return { value } => {
-                let ret_vals: &[Value] = if let Some(operand) = value {
-                    let v = self.translate_operand(operand);
-                    &[v][..]
+                if let Some(expected_ret) = viyal_type_to_cl(&mir_fn.return_type) {
+                    let raw = if let Some(operand) = value {
+                        self.translate_operand(operand)
+                    } else {
+                        self.builder.ins().iconst(types::I64, 0)
+                    };
+                    let coerced = self.coerce_val(raw, expected_ret);
+                    self.builder.ins().return_(&[coerced]);
                 } else {
-                    &[]
-                };
-                self.builder.ins().return_(ret_vals);
+                    self.builder.ins().return_(&[]);
+                }
             }
 
             Terminator::Goto { target } => {
@@ -464,18 +721,88 @@ impl<'a> FunctionTranslator<'a> {
             }
 
             Terminator::Unreachable => {
-                let trap = cranelift_codegen::ir::TrapCode::unwrap_user(1);
+                let trap = TrapCode::unwrap_user(1);
                 self.builder.ins().trap(trap);
             }
         }
     }
 }
 
+// ─── String Literal Collection ────────────────────────────────────────────────
+
+fn collect_operand_strings(op: &Operand, out: &mut HashSet<String>) {
+    if let Operand::Constant(Literal::String(s)) = op {
+        out.insert(s.clone());
+    }
+}
+
+fn collect_program_strings(program: &MirProgram) -> HashSet<String> {
+    let mut strings = HashSet::new();
+    for mir_fn in program.functions.values() {
+        for bb in &mir_fn.basic_blocks {
+            for Statement::Assign(_, rvalue) in &bb.statements {
+                match rvalue {
+                    Rvalue::Use(op)
+                    | Rvalue::Try(op)
+                    | Rvalue::Await(op)
+                    | Rvalue::Length(op) => {
+                        collect_operand_strings(op, &mut strings);
+                    }
+                    Rvalue::BinaryOp(_, l, r) => {
+                        collect_operand_strings(l, &mut strings);
+                        collect_operand_strings(r, &mut strings);
+                    }
+                    Rvalue::Call { args, .. }
+                    | Rvalue::Array(args)
+                    | Rvalue::New(_, args)
+                    | Rvalue::Closure(_, args) => {
+                        for a in args {
+                            collect_operand_strings(a, &mut strings);
+                        }
+                    }
+                    Rvalue::EnvLoad(_) => {}
+                    Rvalue::MethodCall(obj, _, args) => {
+                        collect_operand_strings(obj, &mut strings);
+                        for a in args {
+                            collect_operand_strings(a, &mut strings);
+                        }
+                    }
+                    Rvalue::PropertyAccess(obj, _) | Rvalue::Index(obj, _) => {
+                        collect_operand_strings(obj, &mut strings);
+                    }
+                    Rvalue::PropertyAssign(obj, _, v) => {
+                        collect_operand_strings(obj, &mut strings);
+                        collect_operand_strings(v, &mut strings);
+                    }
+                    Rvalue::IndexAssign(obj, i, v) => {
+                        collect_operand_strings(obj, &mut strings);
+                        collect_operand_strings(i, &mut strings);
+                        collect_operand_strings(v, &mut strings);
+                    }
+                    Rvalue::Map(pairs) => {
+                        for (k, v) in pairs {
+                            collect_operand_strings(k, &mut strings);
+                            collect_operand_strings(v, &mut strings);
+                        }
+                    }
+                }
+            }
+            match &bb.terminator {
+                Terminator::If { cond, .. } | Terminator::IfOk { val: cond, .. } => {
+                    collect_operand_strings(cond, &mut strings);
+                }
+                Terminator::Return { value: Some(op) } => {
+                    collect_operand_strings(op, &mut strings);
+                }
+                _ => {}
+            }
+        }
+    }
+    strings
+}
+
 // ─── Two-Pass Compile API ─────────────────────────────────────────────────────
 
-/// **Pass 1** — Register a function's signature in the module without generating IR.
-///
-/// Call for every function in the program *before* any `compile_mir_function` call.
 pub fn declare_mir_function<M: Module>(
     module: &mut M,
     mir_fn: &MirFunction,
@@ -496,16 +823,13 @@ pub fn declare_mir_function<M: Module>(
         .map_err(|e| format!("Failed to declare '{}': {}", mir_fn.name, e))
 }
 
-/// **Pass 2** — Compile a function body.
-///
-/// Requires the `func_ids` map built by Pass 1 so cross-function call targets
-/// can be resolved inside `FunctionTranslator`.
 pub fn compile_mir_function<M: Module>(
     module: &mut M,
     fb_ctx: &mut FunctionBuilderContext,
     ctx: &mut Context,
     mir_fn: &MirFunction,
     func_ids: &HashMap<String, FuncId>,
+    data_ids: &HashMap<String, DataId>,
     program: &MirProgram,
 ) -> Result<FuncId, String> {
     let func_id = *func_ids
@@ -532,9 +856,15 @@ pub fn compile_mir_function<M: Module>(
         func_refs.insert(name.clone(), func_ref);
     }
 
+    let mut data_refs = HashMap::new();
+    for (s, &id) in data_ids {
+        let gv = module.declare_data_in_func(id, &mut ctx.func);
+        data_refs.insert(s.clone(), gv);
+    }
+
     {
         let builder = FunctionBuilder::new(&mut ctx.func, fb_ctx);
-        let translator = FunctionTranslator::new(builder, func_refs, program);
+        let translator = FunctionTranslator::new(builder, func_refs, data_refs, program);
         translator.translate(mir_fn);
     }
 
@@ -546,31 +876,66 @@ pub fn compile_mir_function<M: Module>(
     Ok(func_id)
 }
 
-/// Convenience: run both passes for an entire `MirProgram`.
-///
-/// Called by `jit.rs` and `aot.rs`.
 pub fn compile_mir_program<M: Module>(
     module: &mut M,
     fb_ctx: &mut FunctionBuilderContext,
     ctx: &mut Context,
     program: &MirProgram,
 ) -> Result<HashMap<String, FuncId>, String> {
-    // Pass 1 — declare all signatures.
     let mut func_ids: HashMap<String, FuncId> = HashMap::new();
-    
-    // Builtin: print
-    let mut print_sig = module.make_signature();
-    print_sig.params.push(cranelift_codegen::ir::AbiParam::new(types::I64));
-    print_sig.returns.push(cranelift_codegen::ir::AbiParam::new(types::I64));
-    if let Ok(print_id) = module.declare_function("print", cranelift_module::Linkage::Import, &print_sig) {
-        func_ids.insert("print".to_string(), print_id);
-    }
-    // Builtin: malloc
-    let mut malloc_sig = module.make_signature();
-    malloc_sig.params.push(cranelift_codegen::ir::AbiParam::new(types::I64));
-    malloc_sig.returns.push(cranelift_codegen::ir::AbiParam::new(types::I64));
-    if let Ok(malloc_id) = module.declare_function("malloc", cranelift_module::Linkage::Import, &malloc_sig) {
-        func_ids.insert("malloc".to_string(), malloc_id);
+
+    let mut declare_fn = |name: &str, params: &[types::Type], ret: types::Type| {
+        let mut sig = module.make_signature();
+        for &p in params {
+            sig.params.push(AbiParam::new(p));
+        }
+        sig.returns.push(AbiParam::new(ret));
+        if let Ok(id) = module.declare_function(name, Linkage::Import, &sig) {
+            func_ids.insert(name.to_string(), id);
+        }
+    };
+
+    declare_fn("print", &[types::I64], types::I64);
+    declare_fn("print_f64", &[types::F64], types::I64);
+    declare_fn("print_bool", &[types::I8], types::I64);
+    declare_fn("print_str", &[types::I64], types::I64);
+    declare_fn("malloc", &[types::I64], types::I64);
+
+    // Native string, math, fs, time, os, and map helpers
+    declare_fn("viyal_str_concat", &[types::I64, types::I64], types::I64);
+    declare_fn("viyal_str_eq", &[types::I64, types::I64], types::I8);
+    declare_fn("viyal_str_len", &[types::I64], types::I64);
+    declare_fn("viyal_str_contains", &[types::I64, types::I64], types::I8);
+    declare_fn("viyal_math_abs", &[types::I64], types::I64);
+    declare_fn("viyal_math_min", &[types::I64, types::I64], types::I64);
+    declare_fn("viyal_math_max", &[types::I64, types::I64], types::I64);
+    declare_fn("viyal_math_sqrt", &[types::F64], types::F64);
+    declare_fn("viyal_math_pow", &[types::F64, types::F64], types::F64);
+    declare_fn("viyal_math_floor", &[types::F64], types::F64);
+    declare_fn("viyal_math_ceil", &[types::F64], types::F64);
+    declare_fn("viyal_fs_exists", &[types::I64], types::I8);
+    declare_fn("viyal_fs_writeText", &[types::I64, types::I64], types::I64);
+    declare_fn("viyal_fs_readText", &[types::I64], types::I64);
+    declare_fn("viyal_time_nowMillis", &[], types::I64);
+    declare_fn("viyal_os_exit", &[types::I64], types::I64);
+    declare_fn("viyal_map_new", &[types::I64], types::I64);
+    declare_fn("viyal_map_set", &[types::I64, types::I64, types::I64], types::I64);
+    declare_fn("viyal_map_get", &[types::I64, types::I64], types::I64);
+
+    // Define read-only null-terminated string literals
+    let mut data_ids: HashMap<String, DataId> = HashMap::new();
+    for (idx, s) in collect_program_strings(program).into_iter().enumerate() {
+        let sym_name = format!("__viyal_str_{}", idx);
+        if let Ok(data_id) = module.declare_data(&sym_name, Linkage::Local, false, false) {
+            let mut bytes = s.as_bytes().to_vec();
+            bytes.push(0);
+            let mut desc = DataDescription::new();
+            desc.define(bytes.into_boxed_slice());
+            module
+                .define_data(data_id, &desc)
+                .map_err(|e| format!("Failed to define string literal '{}': {}", sym_name, e))?;
+            data_ids.insert(s, data_id);
+        }
     }
 
     for (name, mir_fn) in &program.functions {
@@ -578,9 +943,8 @@ pub fn compile_mir_program<M: Module>(
         func_ids.insert(name.clone(), fid);
     }
 
-    // Pass 2 — compile all bodies (all signatures now known).
     for mir_fn in program.functions.values() {
-        compile_mir_function(module, fb_ctx, ctx, mir_fn, &func_ids, program)?;
+        compile_mir_function(module, fb_ctx, ctx, mir_fn, &func_ids, &data_ids, program)?;
     }
 
     Ok(func_ids)

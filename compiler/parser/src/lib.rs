@@ -287,6 +287,11 @@ impl<'a> Parser<'a> {
             let mut methods = Vec::new();
 
             while !self.check(&Token::RBrace) && self.current.is_some() {
+                let mut method_is_async = false;
+                if self.check(&Token::Async) {
+                    self.advance();
+                    method_is_async = true;
+                }
                 // Need to distinguish field vs method
                 let member_type = self.parse_type()?;
                 let member_name = self.consume_identifier("Expected member name")?;
@@ -333,6 +338,7 @@ impl<'a> Parser<'a> {
                         type_params,
                         params,
                         body,
+                        is_async: method_is_async,
                     });
                 } else {
                     // It's a field
@@ -376,6 +382,11 @@ impl<'a> Parser<'a> {
             })
         } else {
             // Attempt to parse a top-level function
+            let mut is_async = false;
+            if self.check(&Token::Async) {
+                self.advance();
+                is_async = true;
+            }
             let return_type = self.parse_type()?;
             let function_name = self.consume_identifier("Expected function or declaration name")?;
 
@@ -425,6 +436,7 @@ impl<'a> Parser<'a> {
                             type_params,
                             params,
                             body,
+                            is_async,
                         },
                         is_exported,
                     ),
@@ -590,7 +602,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_assignment(&mut self) -> Result<Spanned<Expr>, ParseError> {
-        let expr = self.parse_equality()?;
+        let expr = self.parse_logical_or()?;
 
         if self.check(&Token::Eq) {
             self.advance();
@@ -619,6 +631,34 @@ impl<'a> Parser<'a> {
             }
         }
 
+        Ok(expr)
+    }
+
+    fn parse_logical_or(&mut self) -> Result<Spanned<Expr>, ParseError> {
+        let mut expr = self.parse_logical_and()?;
+        while self.check(&Token::OrOr) {
+            self.advance();
+            let right = self.parse_logical_and()?;
+            let span = expr.span.start..right.span.end;
+            expr = Spanned {
+                node: Expr::Binary(Box::new(expr), BinaryOp::Or, Box::new(right)),
+                span,
+            };
+        }
+        Ok(expr)
+    }
+
+    fn parse_logical_and(&mut self) -> Result<Spanned<Expr>, ParseError> {
+        let mut expr = self.parse_equality()?;
+        while self.check(&Token::AndAnd) {
+            self.advance();
+            let right = self.parse_equality()?;
+            let span = expr.span.start..right.span.end;
+            expr = Spanned {
+                node: Expr::Binary(Box::new(expr), BinaryOp::And, Box::new(right)),
+                span,
+            };
+        }
         Ok(expr)
     }
 
@@ -688,7 +728,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_factor(&mut self) -> Result<Spanned<Expr>, ParseError> {
-        let mut expr = self.parse_call()?;
+        let mut expr = self.parse_unary()?;
         while self.check(&Token::Star) || self.check(&Token::Slash) {
             let op = if self.check(&Token::Star) {
                 BinaryOp::Mul
@@ -696,7 +736,7 @@ impl<'a> Parser<'a> {
                 BinaryOp::Div
             };
             self.advance();
-            let right = self.parse_call()?;
+            let right = self.parse_unary()?;
             let span = expr.span.start..right.span.end;
             expr = Spanned {
                 node: Expr::Binary(Box::new(expr), op, Box::new(right)),
@@ -704,6 +744,29 @@ impl<'a> Parser<'a> {
             };
         }
         Ok(expr)
+    }
+
+    fn parse_unary(&mut self) -> Result<Spanned<Expr>, ParseError> {
+        let start = self.current.as_ref().map(|t| t.span.start).unwrap_or(0);
+        if self.check(&Token::Bang) {
+            self.advance();
+            let right = self.parse_unary()?;
+            let end = right.span.end;
+            return Ok(Spanned {
+                node: Expr::Unary(UnaryOp::Not, Box::new(right)),
+                span: start..end,
+            });
+        }
+        if self.check(&Token::Minus) {
+            self.advance();
+            let right = self.parse_unary()?;
+            let end = right.span.end;
+            return Ok(Spanned {
+                node: Expr::Unary(UnaryOp::Neg, Box::new(right)),
+                span: start..end,
+            });
+        }
+        self.parse_call()
     }
 
     fn parse_call(&mut self) -> Result<Spanned<Expr>, ParseError> {
@@ -987,9 +1050,72 @@ impl<'a> Parser<'a> {
                         span,
                     })
                 }
+                Token::Await => {
+                    self.advance();
+                    let inner = self.parse_expression()?;
+                    let end_span = inner.span.end;
+                    Ok(Spanned {
+                        node: Expr::Await(Box::new(inner)),
+                        span: start..end_span,
+                    })
+                }
+                Token::Fn => {
+                    self.advance();
+                    self.consume(Token::LParen, "Expected '(' after 'fn'")?;
+                    let mut params = Vec::new();
+                    if !self.check(&Token::RParen) {
+                        loop {
+                            let param_type = self.parse_type()?;
+                            let param_name = self.consume_identifier("Expected parameter name")?;
+                            params.push(Param {
+                                param_type,
+                                name: param_name,
+                            });
+                            if !self.check(&Token::Comma) {
+                                break;
+                            }
+                            self.advance();
+                        }
+                    }
+                    self.consume(Token::RParen, "Expected ')' after lambda parameters")?;
+                    let body = if self.check(&Token::FatArrow) {
+                        self.advance();
+                        let expr = self.parse_expression()?;
+                        let span = expr.span.clone();
+                        Spanned {
+                            node: Stmt::Return(Some(expr)),
+                            span,
+                        }
+                    } else {
+                        self.parse_block()?
+                    };
+                    let end = body.span.end;
+                    Ok(Spanned {
+                        node: Expr::Lambda {
+                            params,
+                            return_type: None,
+                            body: Box::new(body),
+                        },
+                        span: start..end,
+                    })
+                }
                 Token::New => {
                     self.advance();
                     let class_name = self.consume_identifier("Expected class name after 'new'")?;
+                    let mut type_args = Vec::new();
+                    if self.check(&Token::Less) {
+                        self.advance();
+                        if !self.check(&Token::Greater) {
+                            loop {
+                                type_args.push(self.parse_type()?);
+                                if !self.check(&Token::Comma) {
+                                    break;
+                                }
+                                self.advance();
+                            }
+                        }
+                        self.consume(Token::Greater, "Expected '>' after type arguments")?;
+                    }
                     self.consume(Token::LParen, "Expected '('")?;
                     let mut args = Vec::new();
                     if !self.check(&Token::RParen) {
@@ -1003,7 +1129,7 @@ impl<'a> Parser<'a> {
                     }
                     let rparen = self.consume(Token::RParen, "Expected ')'")?;
                     Ok(Spanned {
-                        node: Expr::New(class_name, Vec::new(), args),
+                        node: Expr::New(class_name, type_args, args),
                         span: start..rparen.span.end,
                     })
                 }

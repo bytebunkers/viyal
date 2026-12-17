@@ -1,6 +1,7 @@
 use crate::object::NativeBinding;
 use crate::object::{
-    ArrayObj, ClassObj, FunctionObj, GcObj, InstanceObj, MapObj, ModuleObj, NativeFunctionObj,
+    ArrayObj, ClassObj, ClosureObj, FunctionObj, FutureObj, FutureState, GcObj, InstanceObj,
+    MapObj, ModuleObj, NativeFunctionObj,
 };
 use bytecode::chunk::Chunk;
 use bytecode::opcode::OpCode;
@@ -21,12 +22,15 @@ pub struct CallFrame {
     pub chunk: Chunk,
     pub ip: usize,
     pub base_slot: usize,
+    pub awaiting_future: Option<usize>,
+    pub captures: Vec<Value>,
 }
 
 pub struct VM {
     frames: Vec<CallFrame>,
     stack: Vec<Value>,
     gc: GcAllocator<GcObj>,
+    gc_threshold: usize,
     natives: HashMap<String, NativeBinding>,
     breakpoints: HashSet<usize>,
     is_paused: bool,
@@ -43,15 +47,108 @@ impl VM {
                 chunk: program.main_chunk,
                 ip: 0,
                 base_slot: 0,
+                awaiting_future: None,
+                captures: Vec::new(),
             }],
             stack: Vec::new(),
             gc: GcAllocator::new(),
+            gc_threshold: 1024,
             natives: HashMap::new(),
             breakpoints: HashSet::new(),
             is_paused: false,
             globals: HashMap::new(),
             method_chunks: program.method_chunks,
             functions: HashMap::new(),
+        }
+    }
+
+    pub fn live_object_count(&self) -> usize {
+        self.gc.live_count()
+    }
+
+    pub fn collect_garbage(&mut self) -> usize {
+        let mut worklist: Vec<usize> = Vec::new();
+
+        let push_val = |val: &Value, wl: &mut Vec<usize>| {
+            if let Value::Object(handle) = val {
+                wl.push(*handle);
+            }
+        };
+
+        for val in &self.stack {
+            push_val(val, &mut worklist);
+        }
+        for val in self.globals.values() {
+            push_val(val, &mut worklist);
+        }
+        for frame in &self.frames {
+            if frame.function_handle != 0 {
+                worklist.push(frame.function_handle);
+            }
+        }
+
+        let mut visited = HashSet::new();
+        while let Some(handle) = worklist.pop() {
+            if !visited.insert(handle) {
+                continue;
+            }
+            self.gc.mark(GcHandle(handle));
+            match self.gc.get(GcHandle(handle)) {
+                Some(GcObj::Array(arr)) => {
+                    for el in &arr.elements {
+                        push_val(el, &mut worklist);
+                    }
+                }
+                Some(GcObj::Map(map)) => {
+                    for v in map.entries.values() {
+                        push_val(v, &mut worklist);
+                    }
+                }
+                Some(GcObj::Instance(inst)) => {
+                    worklist.push(inst.class_handle);
+                    for v in inst.fields.values() {
+                        push_val(v, &mut worklist);
+                    }
+                }
+                Some(GcObj::Class(cls)) => {
+                    if let Some(parent) = cls.superclass {
+                        worklist.push(parent);
+                    }
+                    for &m_handle in cls.methods.values() {
+                        worklist.push(m_handle);
+                    }
+                }
+                Some(GcObj::Module(module)) => {
+                    for &m_handle in module.methods.values() {
+                        worklist.push(m_handle);
+                    }
+                }
+                Some(GcObj::Future(fut)) => match &fut.state {
+                    FutureState::Ready(v) => push_val(v, &mut worklist),
+                    FutureState::Pending { args, .. } => {
+                        for a in args {
+                            push_val(a, &mut worklist);
+                        }
+                    }
+                },
+                Some(GcObj::Closure(cls)) => {
+                    for c in &cls.captures {
+                        push_val(c, &mut worklist);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let swept = self.gc.sweep();
+        let live = self.gc.live_count();
+        self.gc_threshold = (live * 2).max(256);
+        swept
+    }
+
+    fn maybe_collect_garbage(&mut self) {
+        if self.gc.live_count() >= self.gc_threshold {
+            self.collect_garbage();
         }
     }
 
@@ -89,6 +186,7 @@ impl VM {
     }
 
     pub fn allocate(&mut self, obj: GcObj) -> usize {
+        self.maybe_collect_garbage();
         self.gc.allocate(obj).0
     }
 
@@ -136,6 +234,11 @@ impl VM {
                 OpCode::OpReturn => {
                     let result = self.stack.pop().unwrap_or(Value::Void);
                     let frame = self.frames.pop().unwrap();
+                    if let Some(fut_handle) = frame.awaiting_future {
+                        if let Some(GcObj::Future(fut)) = self.gc.get_mut(GcHandle(fut_handle)) {
+                            fut.state = FutureState::Ready(result.clone());
+                        }
+                    }
                     if self.frames.is_empty() {
                         return InterpretResult::Ok;
                     }
@@ -179,6 +282,9 @@ impl VM {
                             self.stack.push(Value::Integer(a + b))
                         }
                         (Value::Float(a), Value::Float(b)) => self.stack.push(Value::Float(a + b)),
+                        (Value::String(a), Value::String(b)) => {
+                            self.stack.push(Value::String(format!("{}{}", a, b)))
+                        }
                         _ => return InterpretResult::RuntimeError("Type mismatch".into()),
                     }
                 }
@@ -189,6 +295,7 @@ impl VM {
                         (Value::Integer(a), Value::Integer(b)) => {
                             self.stack.push(Value::Integer(a - b))
                         }
+                        (Value::Float(a), Value::Float(b)) => self.stack.push(Value::Float(a - b)),
                         _ => return InterpretResult::RuntimeError("Type mismatch".into()),
                     }
                 }
@@ -199,6 +306,7 @@ impl VM {
                         (Value::Integer(a), Value::Integer(b)) => {
                             self.stack.push(Value::Integer(a * b))
                         }
+                        (Value::Float(a), Value::Float(b)) => self.stack.push(Value::Float(a * b)),
                         _ => return InterpretResult::RuntimeError("Type mismatch".into()),
                     }
                 }
@@ -207,8 +315,12 @@ impl VM {
                     let a = self.stack.pop().unwrap();
                     match (a, b) {
                         (Value::Integer(a), Value::Integer(b)) => {
+                            if b == 0 {
+                                return InterpretResult::RuntimeError("Division by zero".into());
+                            }
                             self.stack.push(Value::Integer(a / b))
                         }
+                        (Value::Float(a), Value::Float(b)) => self.stack.push(Value::Float(a / b)),
                         _ => return InterpretResult::RuntimeError("Type mismatch".into()),
                     }
                 }
@@ -229,6 +341,9 @@ impl VM {
                         (Value::Integer(a), Value::Integer(b)) => {
                             self.stack.push(Value::Boolean(a < b))
                         }
+                        (Value::Float(a), Value::Float(b)) => {
+                            self.stack.push(Value::Boolean(a < b))
+                        }
                         _ => return InterpretResult::RuntimeError("Type mismatch".into()),
                     }
                 }
@@ -237,6 +352,9 @@ impl VM {
                     let a = self.stack.pop().unwrap();
                     match (a, b) {
                         (Value::Integer(a), Value::Integer(b)) => {
+                            self.stack.push(Value::Boolean(a > b))
+                        }
+                        (Value::Float(a), Value::Float(b)) => {
                             self.stack.push(Value::Boolean(a > b))
                         }
                         _ => return InterpretResult::RuntimeError("Type mismatch".into()),
@@ -249,6 +367,9 @@ impl VM {
                         (Value::Integer(a), Value::Integer(b)) => {
                             self.stack.push(Value::Boolean(a <= b))
                         }
+                        (Value::Float(a), Value::Float(b)) => {
+                            self.stack.push(Value::Boolean(a <= b))
+                        }
                         _ => return InterpretResult::RuntimeError("Type mismatch".into()),
                     }
                 }
@@ -257,6 +378,9 @@ impl VM {
                     let a = self.stack.pop().unwrap();
                     match (a, b) {
                         (Value::Integer(a), Value::Integer(b)) => {
+                            self.stack.push(Value::Boolean(a >= b))
+                        }
+                        (Value::Float(a), Value::Float(b)) => {
                             self.stack.push(Value::Boolean(a >= b))
                         }
                         _ => return InterpretResult::RuntimeError("Type mismatch".into()),
@@ -288,6 +412,7 @@ impl VM {
                     if let Value::String(name) = name_val {
                         let class_obj = ClassObj {
                             name: name.clone(),
+                            superclass: None,
                             methods: HashMap::new(),
                         };
                         let handle = self.gc.allocate(GcObj::Class(class_obj));
@@ -296,7 +421,32 @@ impl VM {
                         self.globals.insert(name, val); // save globally for instantiation
                     }
                 }
-                OpCode::OpMethod(name_idx, chunk_idx, arity) => {
+                OpCode::OpInherit(parent_idx) => {
+                    let frame = self.frames.last().unwrap();
+                    let parent_name = if let Value::String(n) = &frame.chunk.constants[parent_idx] {
+                        n.clone()
+                    } else {
+                        return InterpretResult::RuntimeError("Superclass name not a string".into());
+                    };
+                    let parent_handle = match self.globals.get(&parent_name) {
+                        Some(Value::Object(h)) => *h,
+                        _ => {
+                            return InterpretResult::RuntimeError(format!(
+                                "Superclass '{}' not found",
+                                parent_name
+                            ));
+                        }
+                    };
+                    if let Some(Value::Object(sub_handle)) = self.stack.last().cloned() {
+                        if let Some(GcObj::Class(sub_cls)) = self.gc.get_mut(GcHandle(sub_handle))
+                        {
+                            sub_cls.superclass = Some(parent_handle);
+                        }
+                    }
+                }
+                OpCode::OpMethod(name_idx, chunk_idx, arity)
+                | OpCode::OpMethodAsync(name_idx, chunk_idx, arity) => {
+                    let is_async = matches!(instruction, OpCode::OpMethodAsync(..));
                     let frame = self.frames.last().unwrap();
                     let name_val = frame.chunk.constants[name_idx].clone();
                     let method_name = if let Value::String(n) = name_val {
@@ -310,6 +460,7 @@ impl VM {
                         name: method_name.clone(),
                         arity,
                         chunk,
+                        is_async,
                     };
                     let method_handle = self.gc.allocate(GcObj::Function(func_obj));
 
@@ -323,7 +474,9 @@ impl VM {
                         }
                     }
                 }
-                OpCode::OpFunction(name_idx, chunk_idx, arity) => {
+                OpCode::OpFunction(name_idx, chunk_idx, arity)
+                | OpCode::OpFunctionAsync(name_idx, chunk_idx, arity) => {
+                    let is_async = matches!(instruction, OpCode::OpFunctionAsync(..));
                     let frame = self.frames.last().unwrap();
                     let name_val = frame.chunk.constants[name_idx].clone();
                     let func_name = if let Value::String(n) = name_val {
@@ -337,6 +490,7 @@ impl VM {
                         name: func_name.clone(),
                         arity,
                         chunk,
+                        is_async,
                     };
                     self.functions.insert(func_name, func_obj);
                 }
@@ -344,20 +498,32 @@ impl VM {
                     let frame = self.frames.last().unwrap();
                     let name_val = &frame.chunk.constants[name_idx];
                     if let Value::String(func_name) = name_val {
-                        if let Some(func_obj) = self.functions.get(func_name) {
-                            if arg_count != func_obj.arity {
+                        if let Some(func_obj) = self.functions.get(func_name).map(|f| (f.arity, f.chunk.clone(), f.is_async)) {
+                            let (arity, chunk, is_async) = func_obj;
+                            if arg_count != arity {
                                 return InterpretResult::RuntimeError(format!(
                                     "Expected {} arguments, got {}",
-                                    func_obj.arity, arg_count
+                                    arity, arg_count
                                 ));
                             }
-                            let new_frame = CallFrame {
-                                function_handle: 0,
-                                chunk: func_obj.chunk.clone(),
-                                ip: 0,
-                                base_slot: self.stack.len() - arg_count as usize,
-                            };
-                            self.frames.push(new_frame);
+                            if is_async {
+                                let args = self.stack.split_off(self.stack.len() - arg_count as usize);
+                                let fut = FutureObj {
+                                    state: FutureState::Pending { chunk, args },
+                                };
+                                let handle = self.allocate(GcObj::Future(fut));
+                                self.stack.push(Value::Object(handle));
+                            } else {
+                                let new_frame = CallFrame {
+                                    function_handle: 0,
+                                    chunk,
+                                    ip: 0,
+                                    base_slot: self.stack.len() - arg_count as usize,
+                                    awaiting_future: None,
+                                    captures: Vec::new(),
+                                };
+                                self.frames.push(new_frame);
+                            }
                         } else if let Some(native_func) = self.natives.get(func_name).cloned() {
                             let args = self.stack.split_off(self.stack.len() - arg_count as usize);
                             match native_func.call(self, &args) {
@@ -374,18 +540,108 @@ impl VM {
                         return InterpretResult::RuntimeError("Function name not a string".into());
                     }
                 }
-                OpCode::OpConstruct(name_idx, _arg_count) => {
+                OpCode::OpClosure(chunk_idx, arity, cap_count) => {
+                    self.maybe_collect_garbage();
+                    let mut captures = Vec::with_capacity(cap_count as usize);
+                    for _ in 0..cap_count {
+                        captures.push(self.stack.pop().unwrap());
+                    }
+                    captures.reverse();
+                    let chunk = self.method_chunks[chunk_idx].clone();
+                    let closure = ClosureObj {
+                        arity,
+                        chunk,
+                        captures,
+                    };
+                    let handle = self.gc.allocate(GcObj::Closure(closure));
+                    self.stack.push(Value::Object(handle.0));
+                }
+                OpCode::OpGetCapture(idx) => {
                     let frame = self.frames.last().unwrap();
-                    let name_val = &frame.chunk.constants[name_idx];
+                    let val = frame
+                        .captures
+                        .get(idx)
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    self.stack.push(val);
+                }
+                OpCode::OpCallValue(arg_count) => {
+                    let receiver_idx = self.stack.len() - arg_count as usize - 1;
+                    let callee = self.stack[receiver_idx].clone();
+                    if let Value::Object(handle) = callee {
+                        if let Some(GcObj::Closure(cls)) = self.gc.get(GcHandle(handle)) {
+                            if cls.arity != arg_count {
+                                return InterpretResult::RuntimeError(format!(
+                                    "Closure expects {} arguments, got {}",
+                                    cls.arity, arg_count
+                                ));
+                            }
+                            let new_frame = CallFrame {
+                                function_handle: handle,
+                                chunk: cls.chunk.clone(),
+                                ip: 0,
+                                base_slot: receiver_idx,
+                                awaiting_future: None,
+                                captures: cls.captures.clone(),
+                            };
+                            self.frames.push(new_frame);
+                        } else {
+                            return InterpretResult::RuntimeError(
+                                "Value is not callable".to_string(),
+                            );
+                        }
+                    } else {
+                        return InterpretResult::RuntimeError("Value is not callable".to_string());
+                    }
+                }
+                OpCode::OpConstruct(name_idx, arg_count) => {
+                    let frame = self.frames.last().unwrap();
+                    let name_val = frame.chunk.constants[name_idx].clone();
                     if let Value::String(name) = name_val {
-                        if let Some(Value::Object(class_handle)) = self.globals.get(name).cloned() {
+                        if let Some(Value::Object(class_handle)) = self.globals.get(&name).cloned() {
+                            self.maybe_collect_garbage();
                             let instance = InstanceObj {
                                 class_handle,
                                 fields: HashMap::new(),
                             };
                             let handle = self.gc.allocate(GcObj::Instance(instance));
-                            self.stack.push(Value::Object(handle.0));
-                            // MVP: constructors just allocate instance, skipping constructor func call
+                            let receiver_idx = self.stack.len() - arg_count as usize;
+                            self.stack.insert(receiver_idx, Value::Object(handle.0));
+
+                            let init_handle = if let Some(GcObj::Class(cls)) =
+                                self.gc.get(GcHandle(class_handle))
+                            {
+                                cls.methods.get("__init__").cloned()
+                            } else {
+                                None
+                            };
+
+                            if let Some(m_handle) = init_handle {
+                                if let Some(GcObj::Function(func)) =
+                                    self.gc.get(GcHandle(m_handle))
+                                {
+                                    if func.arity != arg_count {
+                                        return InterpretResult::RuntimeError(format!(
+                                            "Constructor for {} expects {} arguments, got {}",
+                                            name, func.arity, arg_count
+                                        ));
+                                    }
+                                    let new_frame = CallFrame {
+                                        function_handle: m_handle,
+                                        chunk: func.chunk.clone(),
+                                        ip: 0,
+                                        base_slot: receiver_idx,
+                                        awaiting_future: None,
+                                        captures: Vec::new(),
+                                    };
+                                    self.frames.push(new_frame);
+                                }
+                            } else if arg_count > 0 {
+                                return InterpretResult::RuntimeError(format!(
+                                    "Class {} does not take {} constructor arguments",
+                                    name, arg_count
+                                ));
+                            }
                         } else {
                             return InterpretResult::RuntimeError(format!(
                                 "Undefined class {}",
@@ -410,13 +666,24 @@ impl VM {
                     if let Value::Object(obj_handle) = receiver {
                         let method_handle = match self.gc.get(GcHandle(obj_handle)) {
                             Some(GcObj::Instance(inst)) => {
-                                if let Some(GcObj::Class(cls)) =
-                                    self.gc.get(GcHandle(inst.class_handle))
-                                {
-                                    cls.methods.get(&method_name).cloned()
-                                } else {
-                                    None
+                                let mut found = None;
+                                let mut cur_cls = Some(inst.class_handle);
+                                let mut visited = HashSet::new();
+                                while let Some(cls_h) = cur_cls {
+                                    if !visited.insert(cls_h) {
+                                        break;
+                                    }
+                                    if let Some(GcObj::Class(cls)) = self.gc.get(GcHandle(cls_h)) {
+                                        if let Some(&m) = cls.methods.get(&method_name) {
+                                            found = Some(m);
+                                            break;
+                                        }
+                                        cur_cls = cls.superclass;
+                                    } else {
+                                        break;
+                                    }
                                 }
+                                found
                             }
                             Some(GcObj::Module(module)) => {
                                 module.methods.get(&method_name).cloned()
@@ -452,6 +719,10 @@ impl VM {
 
                         enum MethodAction {
                             PushFrame(CallFrame),
+                            PushAsync {
+                                chunk: Chunk,
+                                receiver_idx: usize,
+                            },
                             CallNative(crate::object::NativeFunctionObj),
                         }
 
@@ -464,13 +735,22 @@ impl VM {
                                             method_name, func.arity, arg_count
                                         ));
                                     }
-                                    let new_frame = CallFrame {
-                                        function_handle: m_handle,
-                                        chunk: func.chunk.clone(),
-                                        ip: 0,
-                                        base_slot: receiver_idx,
-                                    };
-                                    Ok(MethodAction::PushFrame(new_frame))
+                                    if func.is_async {
+                                        Ok(MethodAction::PushAsync {
+                                            chunk: func.chunk.clone(),
+                                            receiver_idx,
+                                        })
+                                    } else {
+                                        let new_frame = CallFrame {
+                                            function_handle: m_handle,
+                                            chunk: func.chunk.clone(),
+                                            ip: 0,
+                                            base_slot: receiver_idx,
+                                            awaiting_future: None,
+                                            captures: Vec::new(),
+                                        };
+                                        Ok(MethodAction::PushFrame(new_frame))
+                                    }
                                 }
                                 Some(GcObj::NativeFunction(native)) => {
                                     if native.arity != arg_count {
@@ -494,6 +774,14 @@ impl VM {
 
                         match action {
                             Ok(MethodAction::PushFrame(frame)) => self.frames.push(frame),
+                            Ok(MethodAction::PushAsync { chunk, receiver_idx }) => {
+                                let args = self.stack.split_off(receiver_idx);
+                                let fut = FutureObj {
+                                    state: FutureState::Pending { chunk, args },
+                                };
+                                let handle = self.allocate(GcObj::Future(fut));
+                                self.stack.push(Value::Object(handle));
+                            }
                             Ok(MethodAction::CallNative(native)) => {
                                 let mut args = Vec::new();
                                 // args are from stack top to down
@@ -592,6 +880,7 @@ impl VM {
                     self.globals.insert(global_name, val);
                 }
                 OpCode::OpArray(count) => {
+                    self.maybe_collect_garbage();
                     let mut elements = Vec::new();
                     for _ in 0..count {
                         elements.push(self.stack.pop().unwrap());
@@ -602,6 +891,7 @@ impl VM {
                     self.stack.push(Value::Object(handle.0));
                 }
                 OpCode::OpMap(count) => {
+                    self.maybe_collect_garbage();
                     let mut entries = HashMap::new();
                     let mut pairs = Vec::new();
                     for _ in 0..count {
@@ -814,6 +1104,38 @@ impl VM {
                             let frame = self.frames.last_mut().unwrap();
                             frame.ip = offset;
                         }
+                    }
+                }
+                OpCode::OpAwait => {
+                    let val = self.stack.pop().unwrap_or(Value::Null);
+                    if let Value::Object(fut_handle) = val {
+                        let action = match self.gc.get(GcHandle(fut_handle)) {
+                            Some(GcObj::Future(fut)) => match &fut.state {
+                                FutureState::Ready(res) => Some(Ok(res.clone())),
+                                FutureState::Pending { chunk, args } => {
+                                    Some(Err((chunk.clone(), args.clone())))
+                                }
+                            },
+                            _ => None,
+                        };
+                        match action {
+                            Some(Ok(res)) => self.stack.push(res),
+                            Some(Err((chunk, args))) => {
+                                let base_slot = self.stack.len();
+                                self.stack.extend(args);
+                                self.frames.push(CallFrame {
+                                    function_handle: 0,
+                                    chunk,
+                                    ip: 0,
+                                    base_slot,
+                                    awaiting_future: Some(fut_handle),
+                                    captures: Vec::new(),
+                                });
+                            }
+                            None => self.stack.push(val),
+                        }
+                    } else {
+                        self.stack.push(val);
                     }
                 }
             }

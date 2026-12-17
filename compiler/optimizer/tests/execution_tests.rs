@@ -4,7 +4,6 @@ use mir::ir::{
     BasicBlock, Local, LocalDecl, MirFunction, MirProgram, Operand, Rvalue, Statement, Terminator,
 };
 use optimizer::optimize;
-use std::collections::HashMap;
 
 fn make_complex_math_program() -> MirProgram {
     let mut program = MirProgram::default();

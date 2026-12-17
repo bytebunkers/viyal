@@ -171,3 +171,110 @@ fn test_shadowing() {
     "#,
     );
 }
+
+#[test]
+fn test_inheritance_and_interfaces() {
+    check_ok(
+        r#"
+        class Runnable {
+            void run() {}
+        }
+        class Animal(String name) {
+            String speak() {
+                return name;
+            }
+        }
+        class Dog(String name) extends Animal implements Runnable {
+            void run() {}
+            void bark() {
+                print(speak());
+            }
+        }
+    "#,
+    );
+
+    check_err(
+        r#"
+        class Runnable {
+            void run() {}
+        }
+        class Broken implements Runnable {
+        }
+    "#,
+        "must implement method 'run'",
+    );
+
+    check_err(
+        r#"
+        class BadChild extends MissingBase {}
+    "#,
+        "Superclass 'MissingBase' not found",
+    );
+}
+
+#[test]
+fn test_generics_and_safe_access() {
+    check_ok(
+        r#"
+        class Box<T>(T value) {
+            T get() {
+                return value;
+            }
+        }
+        void test() {
+            var b = new Box<int>(42);
+            var v: int = b.get();
+            var s = b?.value ?? 0;
+        }
+    "#,
+    );
+
+    check_err(
+        r#"
+        class Box<T>(T value) {}
+        void test() {
+            var b = new Box<int>("not_int");
+        }
+    "#,
+        "Constructor argument 0 type mismatch",
+    );
+}
+
+#[test]
+fn test_match_identifier_binding() {
+    check_ok(
+        r#"
+        int test(int x) {
+            return match x {
+                0 => 10,
+                val => val + 1,
+            };
+        }
+    "#,
+    );
+}
+
+#[test]
+fn test_async_await_typing() {
+    check_ok(
+        r#"
+        async int fetch(int x) {
+            return x + 1;
+        }
+        async int run_async() {
+            var fut = fetch(10);
+            var v: int = await fut;
+            return v;
+        }
+    "#,
+    );
+
+    check_err(
+        r#"
+        void test() {
+            var x = await 42;
+        }
+    "#,
+        "Cannot use 'await' on a non-Future type",
+    );
+}

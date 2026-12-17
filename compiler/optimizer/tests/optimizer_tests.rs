@@ -1,7 +1,6 @@
 use ast::{BinaryOp, Literal, Type};
 use mir::ir::{
-    BasicBlock, Local, LocalDecl, MirFunction, MirProgram, Operand, Phi, Rvalue, Statement,
-    Terminator,
+    BasicBlock, Local, LocalDecl, MirFunction, MirProgram, Operand, Rvalue, Statement, Terminator,
 };
 use optimizer::optimize;
 use std::collections::HashMap;
@@ -85,10 +84,9 @@ fn test_sccp_constant_propagation() {
     let mut found_30 = false;
     println!("{:#?}", block.statements);
     for stmt in &block.statements {
-        if let Statement::Assign(_, rvalue) = stmt {
-            if let Rvalue::Use(Operand::Constant(Literal::Integer(30))) = rvalue {
-                found_30 = true;
-            }
+        let Statement::Assign(_, rvalue) = stmt;
+        if let Rvalue::Use(Operand::Constant(Literal::Integer(30))) = rvalue {
+            found_30 = true;
         }
     }
     assert!(
@@ -146,7 +144,7 @@ fn test_gvn_common_subexpression_elimination() {
     let mut func = new_func();
     let l_x = add_local(&mut func, "x"); // 0
     let l_y = add_local(&mut func, "y"); // 1
-    let l_z = add_local(&mut func, "z"); // 2
+    let _l_z = add_local(&mut func, "z"); // 2
 
     let b0 = add_block(&mut func);
 
@@ -261,10 +259,9 @@ fn test_sccp_division_by_zero() {
     // Div by 0 should NOT be folded (it should evaluate to Top, remaining a Div operation)
     let mut has_div = false;
     for stmt in &block.statements {
-        if let Statement::Assign(_, rvalue) = stmt {
-            if let Rvalue::BinaryOp(BinaryOp::Div, _, _) = rvalue {
-                has_div = true;
-            }
+        let Statement::Assign(_, rvalue) = stmt;
+        if let Rvalue::BinaryOp(BinaryOp::Div, _, _) = rvalue {
+            has_div = true;
         }
     }
     assert!(has_div, "Division by zero should not be constant folded");

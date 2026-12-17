@@ -369,6 +369,30 @@ impl Formatter {
             }
             Expr::This => self.push("this"),
             Expr::Super => self.push("super"),
+            Expr::Await(inner) => {
+                self.push("await ");
+                self.format_expr(&inner.node);
+            }
+            Expr::Unary(op, inner) => {
+                match op {
+                    ast::UnaryOp::Neg => self.push("-"),
+                    ast::UnaryOp::Not => self.push("!"),
+                }
+                self.format_expr(&inner.node);
+            }
+            Expr::Lambda { params, body, .. } => {
+                self.push("fn(");
+                for (i, p) in params.iter().enumerate() {
+                    if i > 0 {
+                        self.push(", ");
+                    }
+                    self.format_type(&p.param_type);
+                    self.push(" ");
+                    self.push(&p.name);
+                }
+                self.push(") ");
+                self.format_stmt_as_block(&body.node);
+            }
             Expr::Match(target, arms) => {
                 self.push("match ");
                 self.format_expr(&target.node);
@@ -431,6 +455,17 @@ impl Formatter {
                 self.format_type(inner);
                 self.push("?");
             }
+            Type::Function(params, ret) => {
+                self.push("fn(");
+                for (i, p) in params.iter().enumerate() {
+                    if i > 0 {
+                        self.push(", ");
+                    }
+                    self.format_type(p);
+                }
+                self.push(") -> ");
+                self.format_type(ret);
+            }
         }
     }
 
@@ -446,6 +481,8 @@ impl Formatter {
             BinaryOp::LessEq => self.push("<="),
             BinaryOp::Greater => self.push(">"),
             BinaryOp::GreaterEq => self.push(">="),
+            BinaryOp::And => self.push("&&"),
+            BinaryOp::Or => self.push("||"),
             BinaryOp::Assign => self.push("="),
         }
     }

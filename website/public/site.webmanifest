@@ -1,0 +1,16 @@
+{
+  "name": "Viyal Programming Language",
+  "short_name": "Viyal",
+  "description": "Fast, statically-typed, null-safe programming language compiled to bytecode and native machine code via Cranelift.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080a0f",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -67,9 +67,8 @@ pub fn run(mut func: MirFunction) -> MirFunction {
             defined[phi.dest.0] = true;
         }
         for stmt in &block.statements {
-            if let Statement::Assign(Local(l), _) = stmt {
-                defined[*l] = true;
-            }
+            let Statement::Assign(Local(l), _) = stmt;
+            defined[*l] = true;
         }
     }
     for i in 0..func.locals.len() {
@@ -95,9 +94,8 @@ pub fn run(mut func: MirFunction) -> MirFunction {
             if first_visit {
                 // Evaluate statements
                 for stmt in &block.statements {
-                    if let Statement::Assign(Local(dest), rvalue) = stmt {
-                        evaluate_rvalue(rvalue, *dest, &mut values, &mut ssa_worklist);
-                    }
+                    let Statement::Assign(Local(dest), rvalue) = stmt;
+                    evaluate_rvalue(rvalue, *dest, &mut values, &mut ssa_worklist);
                 }
 
                 // Evaluate terminator
@@ -156,10 +154,9 @@ pub fn run(mut func: MirFunction) -> MirFunction {
                             }
                         }
                         for stmt in &block.statements {
-                            if let Statement::Assign(Local(dest), rvalue) = stmt {
-                                if uses_local(rvalue, local_idx) {
-                                    evaluate_rvalue(rvalue, *dest, &mut values, &mut ssa_worklist);
-                                }
+                            let Statement::Assign(Local(dest), rvalue) = stmt;
+                            if uses_local(rvalue, local_idx) {
+                                evaluate_rvalue(rvalue, *dest, &mut values, &mut ssa_worklist);
                             }
                         }
 
@@ -203,9 +200,8 @@ pub fn run(mut func: MirFunction) -> MirFunction {
 
         // Replace uses with constants
         for stmt in &mut block.statements {
-            if let Statement::Assign(_, rvalue) = stmt {
-                replace_constants(rvalue, &values);
-            }
+            let Statement::Assign(_, rvalue) = stmt;
+            replace_constants(rvalue, &values);
         }
 
         // Fix terminators
@@ -334,7 +330,11 @@ fn extract_uses(rvalue: &Rvalue, uses: &mut HashMap<usize, Vec<usize>>, block_id
         }
     };
     match rvalue {
-        Rvalue::Use(op) | Rvalue::Length(op) | Rvalue::Try(op) | Rvalue::PropertyAccess(op, _) => {
+        Rvalue::Use(op)
+        | Rvalue::Length(op)
+        | Rvalue::Try(op)
+        | Rvalue::Await(op)
+        | Rvalue::PropertyAccess(op, _) => {
             add_use(op)
         }
         Rvalue::PropertyAssign(op1, _, op2) => {
@@ -373,11 +373,12 @@ fn extract_uses(rvalue: &Rvalue, uses: &mut HashMap<usize, Vec<usize>>, block_id
                 add_use(v);
             }
         }
-        Rvalue::New(_, args) => {
+        Rvalue::New(_, args) | Rvalue::Closure(_, args) => {
             for arg in args {
                 add_use(arg);
             }
         }
+        Rvalue::EnvLoad(_) => {}
     }
 }
 
@@ -391,7 +392,11 @@ fn uses_local(rvalue: &Rvalue, local: usize) -> bool {
         }
     };
     match rvalue {
-        Rvalue::Use(op) | Rvalue::Length(op) | Rvalue::Try(op) | Rvalue::PropertyAccess(op, _) => {
+        Rvalue::Use(op)
+        | Rvalue::Length(op)
+        | Rvalue::Try(op)
+        | Rvalue::Await(op)
+        | Rvalue::PropertyAccess(op, _) => {
             check_use(op)
         }
         Rvalue::PropertyAssign(op1, _, op2) => {
@@ -430,11 +435,12 @@ fn uses_local(rvalue: &Rvalue, local: usize) -> bool {
                 check_use(v);
             }
         }
-        Rvalue::New(_, args) => {
+        Rvalue::New(_, args) | Rvalue::Closure(_, args) => {
             for arg in args {
                 check_use(arg);
             }
         }
+        Rvalue::EnvLoad(_) => {}
     }
     uses
 }
@@ -448,7 +454,11 @@ fn replace_constants(rvalue: &mut Rvalue, values: &[Lattice]) {
         }
     };
     match rvalue {
-        Rvalue::Use(op) | Rvalue::Length(op) | Rvalue::Try(op) | Rvalue::PropertyAccess(op, _) => {
+        Rvalue::Use(op)
+        | Rvalue::Length(op)
+        | Rvalue::Try(op)
+        | Rvalue::Await(op)
+        | Rvalue::PropertyAccess(op, _) => {
             replace(op)
         }
         Rvalue::PropertyAssign(op1, _, op2) => {
@@ -487,10 +497,11 @@ fn replace_constants(rvalue: &mut Rvalue, values: &[Lattice]) {
                 replace(v);
             }
         }
-        Rvalue::New(_, args) => {
+        Rvalue::New(_, args) | Rvalue::Closure(_, args) => {
             for arg in args {
                 replace(arg);
             }
         }
+        Rvalue::EnvLoad(_) => {}
     }
 }

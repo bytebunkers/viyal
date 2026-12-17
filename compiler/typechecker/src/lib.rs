@@ -38,26 +38,72 @@ impl TypeChecker {
         for decl in &program.declarations {
             if let Decl::Class {
                 name,
+                type_params,
+                extends_class,
+                implements_interfaces,
+                fields,
+                primary_constructor,
                 methods,
                 is_exported: _,
-                ..
             } = &decl.node
             {
-                let mut class_sig = env::ClassSignature {
-                    methods: std::collections::HashMap::new(),
-                };
+                let mut field_map = std::collections::HashMap::new();
+                for param in primary_constructor {
+                    field_map.insert(param.name.clone(), self.env.resolve_type(&param.param_type));
+                }
+                for field in fields {
+                    field_map.insert(field.name.clone(), self.env.resolve_type(&field.field_type));
+                }
+                let ctor_params = primary_constructor
+                    .iter()
+                    .map(|p| self.env.resolve_type(&p.param_type))
+                    .collect();
+
+                let mut method_map = std::collections::HashMap::new();
                 for method in methods {
                     let sig = env::MethodSignature {
-                        params: method.params.iter().map(|p| p.param_type.clone()).collect(),
-                        return_type: method.return_type.clone(),
+                        type_params: method.type_params.clone(),
+                        params: method
+                            .params
+                            .iter()
+                            .map(|p| self.env.resolve_type(&p.param_type))
+                            .collect(),
+                        return_type: method.return_type.as_ref().map(|t| {
+                            let resolved = self.env.resolve_type(t);
+                            if method.is_async {
+                                Type::Named("Future".to_string(), vec![resolved])
+                            } else {
+                                resolved
+                            }
+                        }),
                     };
-                    class_sig.methods.insert(method.name.clone(), sig);
+                    method_map.insert(method.name.clone(), sig);
                 }
+                let class_sig = env::ClassSignature {
+                    type_params: type_params.clone(),
+                    extends: extends_class.clone(),
+                    implements: implements_interfaces.clone(),
+                    fields: field_map,
+                    primary_constructor: ctor_params,
+                    methods: method_map,
+                };
                 self.env.classes.insert(name.clone(), class_sig);
             } else if let Decl::Function(method, _) = &decl.node {
                 let sig = env::MethodSignature {
-                    params: method.params.iter().map(|p| p.param_type.clone()).collect(),
-                    return_type: method.return_type.clone(),
+                    type_params: method.type_params.clone(),
+                    params: method
+                        .params
+                        .iter()
+                        .map(|p| self.env.resolve_type(&p.param_type))
+                        .collect(),
+                    return_type: method.return_type.as_ref().map(|t| {
+                        let resolved = self.env.resolve_type(t);
+                        if method.is_async {
+                            Type::Named("Future".to_string(), vec![resolved])
+                        } else {
+                            resolved
+                        }
+                    }),
                 };
                 self.env.functions.insert(method.name.clone(), sig);
             }
@@ -82,6 +128,17 @@ impl TypeChecker {
         {
             return true;
         }
+        if let Type::Nullable(inner) = expected {
+            if self.types_match(inner, found) {
+                return true;
+            }
+        }
+        if let (Type::Named(exp_name, exp_args), Type::Named(fnd_name, fnd_args)) = (expected, found)
+        {
+            if exp_args.is_empty() && fnd_args.is_empty() && self.env.is_subclass_of(fnd_name, exp_name) {
+                return true;
+            }
+        }
         if let Type::Named(name, _) = expected {
             if name.len() == 1 && name.chars().next().unwrap().is_uppercase() {
                 return true;
@@ -99,18 +156,92 @@ impl TypeChecker {
         match decl {
             Decl::Class {
                 name,
+                extends_class,
+                implements_interfaces,
+                fields,
                 methods,
                 primary_constructor,
                 type_params,
                 ..
             } => {
+                // Validate inheritance hierarchy
+                if let Some(parent) = extends_class {
+                    if !self.env.classes.contains_key(parent) {
+                        return Err(TypeError {
+                            message: format!("Superclass '{}' not found", parent),
+                            expected: None,
+                            found: None,
+                            span: 0..0,
+                        });
+                    }
+                    // Detect inheritance cycles
+                    let mut cur = Some(parent.clone());
+                    let mut seen = std::collections::HashSet::new();
+                    seen.insert(name.clone());
+                    while let Some(c) = cur {
+                        if !seen.insert(c.clone()) {
+                            return Err(TypeError {
+                                message: format!("Cyclic inheritance detected involving '{}'", c),
+                                expected: None,
+                                found: None,
+                                span: 0..0,
+                            });
+                        }
+                        cur = self.env.classes.get(&c).and_then(|s| s.extends.clone());
+                    }
+                }
+
+                // Validate implemented interfaces (if declared as classes/interfaces in env)
+                for iface in implements_interfaces {
+                    if let Some(iface_sig) = self.env.classes.get(iface).cloned() {
+                        for (m_name, m_sig) in &iface_sig.methods {
+                            match self.env.lookup_class_method(name, m_name) {
+                                Some(impl_sig) => {
+                                    if impl_sig.params.len() != m_sig.params.len() {
+                                        return Err(TypeError {
+                                            message: format!(
+                                                "Method '{}' in '{}' does not match interface '{}' parameter count",
+                                                m_name, name, iface
+                                            ),
+                                            expected: None,
+                                            found: None,
+                                            span: 0..0,
+                                        });
+                                    }
+                                }
+                                None => {
+                                    return Err(TypeError {
+                                        message: format!(
+                                            "Class '{}' must implement method '{}' from '{}'",
+                                            name, m_name, iface
+                                        ),
+                                        expected: None,
+                                        found: None,
+                                        span: 0..0,
+                                    });
+                                }
+                            }
+                        }
+                    } else {
+                        return Err(TypeError {
+                            message: format!("Interface '{}' not found", iface),
+                            expected: None,
+                            found: None,
+                            span: 0..0,
+                        });
+                    }
+                }
+
                 let prev_class = self.current_class_name.clone();
                 self.current_class_name = Some(name.clone());
                 for method in methods {
                     self.env.enter_scope();
 
                     let prev_return = self.current_return_type.clone();
-                    self.current_return_type = method.return_type.clone();
+                    self.current_return_type = method
+                        .return_type
+                        .as_ref()
+                        .map(|t| self.env.resolve_type(t));
 
                     for type_param in type_params {
                         self.env.type_aliases.insert(
@@ -125,16 +256,48 @@ impl TypeChecker {
                         );
                     }
 
-                    // Add class fields to scope
+                    // Add inherited fields, primary constructor params, and body fields to scope
+                    let mut inherited_fields = Vec::new();
+                    let mut parent_opt = extends_class.clone();
+                    let mut visited_parents = std::collections::HashSet::new();
+                    while let Some(p_name) = parent_opt {
+                        if !visited_parents.insert(p_name.clone()) {
+                            break;
+                        }
+                        if let Some(p_sig) = self.env.classes.get(&p_name) {
+                            for (f_name, f_ty) in &p_sig.fields {
+                                inherited_fields.push((f_name.clone(), f_ty.clone()));
+                            }
+                            parent_opt = p_sig.extends.clone();
+                        } else {
+                            break;
+                        }
+                    }
+                    for (f_name, f_ty) in inherited_fields {
+                        self.env.define(f_name, f_ty, true);
+                    }
+                    for field in fields {
+                        self.env.define(
+                            field.name.clone(),
+                            self.env.resolve_type(&field.field_type),
+                            !field.is_final,
+                        );
+                    }
                     for param in primary_constructor {
-                        self.env
-                            .define(param.name.clone(), param.param_type.clone(), false);
+                        self.env.define(
+                            param.name.clone(),
+                            self.env.resolve_type(&param.param_type),
+                            false,
+                        );
                     }
 
                     // Add method parameters to scope
                     for param in &method.params {
-                        self.env
-                            .define(param.name.clone(), param.param_type.clone(), false);
+                        self.env.define(
+                            param.name.clone(),
+                            self.env.resolve_type(&param.param_type),
+                            false,
+                        );
                     }
 
                     self.check_stmt(&method.body)?;
@@ -346,6 +509,7 @@ impl TypeChecker {
                     }
                     if [
                         "math", "fs", "os", "time", "http", "json", "path", "process", "str",
+                        "channel",
                     ]
                     .contains(&name.as_str())
                     {
@@ -359,22 +523,17 @@ impl TypeChecker {
                     })
                 }
             }
-            Expr::Call(target, _, args) => {
+            Expr::Call(target, call_type_args, args) => {
                 if let Expr::PropertyAccess(obj, method_name) = &target.node {
                     let obj_type = self.check_expr(obj)?;
-                    if let Type::Named(class_name, _) = obj_type {
+                    if let Type::Named(class_name, obj_type_args) = obj_type {
                         if class_name == "Module" || class_name == "Any" {
                             for arg in args {
                                 self.check_expr(arg)?;
                             }
-                            // Module and Any functions can return anything, MVP: Any
                             return Ok(Type::Named("Any".to_string(), Vec::new()));
                         }
-                        let method_sig_opt = self
-                            .env
-                            .classes
-                            .get(&class_name)
-                            .and_then(|class_sig| class_sig.methods.get(method_name).cloned());
+                        let method_sig_opt = self.env.lookup_class_method(&class_name, method_name);
 
                         if let Some(method_sig) = method_sig_opt {
                             if args.len() != method_sig.params.len() {
@@ -390,21 +549,32 @@ impl TypeChecker {
                                     span: expr.span.clone(),
                                 });
                             }
+                            let mut subst = std::collections::HashMap::new();
+                            if let Some(cls_sig) = self.env.classes.get(&class_name) {
+                                for (tp, targ) in cls_sig.type_params.iter().zip(obj_type_args.iter()) {
+                                    subst.insert(tp.clone(), self.env.resolve_type(targ));
+                                }
+                            }
+                            for (tp, targ) in method_sig.type_params.iter().zip(call_type_args.iter()) {
+                                subst.insert(tp.clone(), self.env.resolve_type(targ));
+                            }
                             for (i, arg) in args.iter().enumerate() {
                                 let arg_type = self.check_expr(arg)?;
-                                if !self.types_match(&method_sig.params[i], &arg_type) {
+                                let expected_param = self.env.substitute_type(&method_sig.params[i], &subst);
+                                if !self.types_match(&expected_param, &arg_type) {
                                     return Err(TypeError {
                                         message: format!("Argument {} type mismatch", i),
-                                        expected: Some(method_sig.params[i].clone()),
+                                        expected: Some(expected_param),
                                         found: Some(arg_type),
                                         span: arg.span.clone(),
                                     });
                                 }
                             }
-                            return Ok(method_sig
+                            let ret = method_sig
                                 .return_type
                                 .clone()
-                                .unwrap_or(Type::Named("void".to_string(), Vec::new())));
+                                .unwrap_or(Type::Named("void".to_string(), Vec::new()));
+                            return Ok(self.env.substitute_type(&ret, &subst));
                         } else {
                             return Err(TypeError {
                                 message: format!(
@@ -419,7 +589,6 @@ impl TypeChecker {
                     }
                 } else if let Expr::Identifier(name) = &target.node {
                     if name == "error" {
-                        // special built-in
                         let _ = self.check_expr(&args[0])?;
                         return Ok(Type::Named("Error".to_string(), Vec::new()));
                     }
@@ -466,20 +635,57 @@ impl TypeChecker {
                                 span: expr.span.clone(),
                             });
                         }
+                        let mut subst = std::collections::HashMap::new();
+                        for (tp, targ) in method_sig.type_params.iter().zip(call_type_args.iter()) {
+                            subst.insert(tp.clone(), self.env.resolve_type(targ));
+                        }
                         for (i, arg) in args.iter().enumerate() {
                             let arg_type = self.check_expr(arg)?;
-                            if !self.types_match(&method_sig.params[i], &arg_type) {
+                            let expected_param = self.env.substitute_type(&method_sig.params[i], &subst);
+                            if !self.types_match(&expected_param, &arg_type) {
                                 return Err(TypeError {
                                     message: format!("Argument {} type mismatch", i),
-                                    expected: Some(method_sig.params[i].clone()),
+                                    expected: Some(expected_param),
                                     found: Some(arg_type),
                                     span: arg.span.clone(),
                                 });
                             }
                         }
-                        return Ok(method_sig
+                        let ret = method_sig
                             .return_type
-                            .unwrap_or(Type::Named("void".to_string(), Vec::new())));
+                            .unwrap_or(Type::Named("void".to_string(), Vec::new()));
+                        return Ok(self.env.substitute_type(&ret, &subst));
+                    }
+                    if let Some(current_cls) = self.current_class_name.clone() {
+                        if let Some(method_sig) = self.env.lookup_class_method(&current_cls, name) {
+                            if args.len() != method_sig.params.len() {
+                                return Err(TypeError {
+                                    message: format!(
+                                        "Method {} expects {} arguments, got {}",
+                                        name,
+                                        method_sig.params.len(),
+                                        args.len()
+                                    ),
+                                    expected: None,
+                                    found: None,
+                                    span: expr.span.clone(),
+                                });
+                            }
+                            for (i, arg) in args.iter().enumerate() {
+                                let arg_type = self.check_expr(arg)?;
+                                if !self.types_match(&method_sig.params[i], &arg_type) {
+                                    return Err(TypeError {
+                                        message: format!("Argument {} type mismatch", i),
+                                        expected: Some(method_sig.params[i].clone()),
+                                        found: Some(arg_type),
+                                        span: arg.span.clone(),
+                                    });
+                                }
+                            }
+                            return Ok(method_sig
+                                .return_type
+                                .unwrap_or(Type::Named("void".to_string(), Vec::new())));
+                        }
                     }
                 }
 
@@ -490,13 +696,60 @@ impl TypeChecker {
 
                 if target_type == Type::Named("Any".to_string(), Vec::new()) {
                     Ok(Type::Named("Any".to_string(), Vec::new()))
+                } else if let Type::Function(param_tys, ret_ty) = target_type {
+                    if args.len() != param_tys.len() {
+                        return Err(TypeError {
+                            message: format!(
+                                "Closure expects {} arguments, got {}",
+                                param_tys.len(),
+                                args.len()
+                            ),
+                            expected: None,
+                            found: None,
+                            span: expr.span.clone(),
+                        });
+                    }
+                    // Verify arg types against param_tys (already evaluated above, recheck or verify)
+                    Ok(*ret_ty)
                 } else {
                     Ok(Type::Named("void".to_string(), Vec::new()))
+                }
+            }
+            Expr::Unary(op, inner) => {
+                let inner_ty = self.check_expr(inner)?;
+                match op {
+                    UnaryOp::Not => {
+                        if inner_ty != Type::Named("bool".to_string(), Vec::new())
+                            && inner_ty != Type::Named("Any".to_string(), Vec::new())
+                        {
+                            return Err(TypeError {
+                                message: "Unary '!' requires a bool operand".to_string(),
+                                expected: Some(Type::Named("bool".to_string(), Vec::new())),
+                                found: Some(inner_ty),
+                                span: expr.span.clone(),
+                            });
+                        }
+                        Ok(Type::Named("bool".to_string(), Vec::new()))
+                    }
+                    UnaryOp::Neg => Ok(inner_ty),
                 }
             }
             Expr::Binary(left, op, right) => {
                 let left_ty = self.check_expr(left)?;
                 let right_ty = self.check_expr(right)?;
+
+                if *op == BinaryOp::And || *op == BinaryOp::Or {
+                    let bool_ty = Type::Named("bool".to_string(), Vec::new());
+                    if !self.types_match(&bool_ty, &left_ty) || !self.types_match(&bool_ty, &right_ty) {
+                        return Err(TypeError {
+                            message: format!("Logical operation {:?} requires bool operands", op),
+                            expected: Some(bool_ty),
+                            found: Some(left_ty),
+                            span: expr.span.clone(),
+                        });
+                    }
+                    return Ok(bool_ty);
+                }
 
                 if *op == BinaryOp::Assign {
                     if let Expr::Identifier(ref name) = left.node {
@@ -531,21 +784,117 @@ impl TypeChecker {
                     | BinaryOp::Less
                     | BinaryOp::Greater
                     | BinaryOp::LessEq
-                    | BinaryOp::GreaterEq => Ok(Type::Named("bool".to_string(), Vec::new())),
+                    | BinaryOp::GreaterEq
+                    | BinaryOp::And
+                    | BinaryOp::Or => Ok(Type::Named("bool".to_string(), Vec::new())),
                     _ => Ok(left_ty),
                 }
             }
-            Expr::New(class_name, _, args) => {
-                // Should check if class exists and verify constructor arguments
-                for arg in args {
-                    self.check_expr(arg)?;
+            Expr::New(class_name, type_args, args) => {
+                let resolved_targs: Vec<Type> = type_args
+                    .iter()
+                    .map(|t| self.env.resolve_type(t))
+                    .collect();
+
+                if let Some(class_sig) = self.env.classes.get(class_name).cloned() {
+                    if !class_sig.type_params.is_empty()
+                        && !resolved_targs.is_empty()
+                        && resolved_targs.len() != class_sig.type_params.len()
+                    {
+                        return Err(TypeError {
+                            message: format!(
+                                "Class '{}' expects {} type arguments, got {}",
+                                class_name,
+                                class_sig.type_params.len(),
+                                resolved_targs.len()
+                            ),
+                            expected: None,
+                            found: None,
+                            span: expr.span.clone(),
+                        });
+                    }
+                    let mut subst = std::collections::HashMap::new();
+                    for (tp, targ) in class_sig.type_params.iter().zip(resolved_targs.iter()) {
+                        subst.insert(tp.clone(), targ.clone());
+                    }
+
+                    if !class_sig.primary_constructor.is_empty() || !args.is_empty() {
+                        if args.len() != class_sig.primary_constructor.len() {
+                            return Err(TypeError {
+                                message: format!(
+                                    "Constructor for '{}' expects {} arguments, got {}",
+                                    class_name,
+                                    class_sig.primary_constructor.len(),
+                                    args.len()
+                                ),
+                                expected: None,
+                                found: None,
+                                span: expr.span.clone(),
+                            });
+                        }
+                        for (i, arg) in args.iter().enumerate() {
+                            let arg_ty = self.check_expr(arg)?;
+                            let expected = self
+                                .env
+                                .substitute_type(&class_sig.primary_constructor[i], &subst);
+                            if !self.types_match(&expected, &arg_ty) {
+                                return Err(TypeError {
+                                    message: format!("Constructor argument {} type mismatch", i),
+                                    expected: Some(expected),
+                                    found: Some(arg_ty),
+                                    span: arg.span.clone(),
+                                });
+                            }
+                        }
+                    }
+                } else {
+                    return Err(TypeError {
+                        message: format!("Undefined class '{}'", class_name),
+                        expected: None,
+                        found: None,
+                        span: expr.span.clone(),
+                    });
                 }
-                Ok(Type::Named(class_name.clone(), Vec::new()))
+                Ok(Type::Named(class_name.clone(), resolved_targs))
             }
-            Expr::PropertyAccess(target, _field) | Expr::SafePropertyAccess(target, _field) => {
-                let _target_ty = self.check_expr(target)?;
-                // Mock return type for MVP: Any
+            Expr::PropertyAccess(target, field) => {
+                let target_ty = self.check_expr(target)?;
+                if let Type::Named(class_name, type_args) = target_ty {
+                    if let Some(field_ty) = self.env.lookup_class_field(&class_name, field) {
+                        let mut subst = std::collections::HashMap::new();
+                        if let Some(cls_sig) = self.env.classes.get(&class_name) {
+                            for (tp, targ) in cls_sig.type_params.iter().zip(type_args.iter()) {
+                                subst.insert(tp.clone(), targ.clone());
+                            }
+                        }
+                        return Ok(self.env.substitute_type(&field_ty, &subst));
+                    }
+                }
                 Ok(Type::Named("Any".to_string(), Vec::new()))
+            }
+            Expr::SafePropertyAccess(target, field) => {
+                let target_ty = self.check_expr(target)?;
+                let inner_ty = match target_ty {
+                    Type::Nullable(inner) => *inner,
+                    other => other,
+                };
+                if let Type::Named(class_name, type_args) = inner_ty {
+                    if let Some(field_ty) = self.env.lookup_class_field(&class_name, field) {
+                        let mut subst = std::collections::HashMap::new();
+                        if let Some(cls_sig) = self.env.classes.get(&class_name) {
+                            for (tp, targ) in cls_sig.type_params.iter().zip(type_args.iter()) {
+                                subst.insert(tp.clone(), targ.clone());
+                            }
+                        }
+                        return Ok(Type::Nullable(Box::new(
+                            self.env.substitute_type(&field_ty, &subst),
+                        )));
+                    }
+                }
+                Ok(Type::Nullable(Box::new(Type::Named(
+                    "Any".to_string(),
+                    Vec::new(),
+                ))))
             }
             Expr::PropertyAssign(target, _field, value) => {
                 if let Expr::Identifier(ref name) = target.node {
@@ -804,6 +1153,53 @@ impl TypeChecker {
                 }
             }
             Expr::Super => Ok(Type::Named("super".to_string(), Vec::new())),
+            Expr::Await(inner) => {
+                let inner_ty = self.check_expr(inner)?;
+                match inner_ty {
+                    Type::Named(n, mut args) if n == "Future" && args.len() == 1 => {
+                        Ok(args.remove(0))
+                    }
+                    Type::Named(n, _) if n == "Any" => Ok(Type::Named("Any".to_string(), Vec::new())),
+                    other => Err(TypeError {
+                        message: "Cannot use 'await' on a non-Future type".to_string(),
+                        expected: None,
+                        found: Some(other),
+                        span: expr.span.clone(),
+                    }),
+                }
+            }
+            Expr::Lambda {
+                params,
+                return_type,
+                body,
+            } => {
+                self.env.enter_scope();
+                let prev_return = self.current_return_type.clone();
+                self.current_return_type = return_type.clone().or_else(|| {
+                    Some(Type::Named("Any".to_string(), Vec::new()))
+                });
+
+                let mut param_tys = Vec::new();
+                for p in params {
+                    let resolved = self.env.resolve_type(&p.param_type);
+                    self.env.define(p.name.clone(), resolved.clone(), false);
+                    param_tys.push(resolved);
+                }
+
+                // Infer return type from single `return <expr>` body when omitted
+                let inferred_ret = if let Stmt::Return(Some(ret_expr)) = &body.node {
+                    self.check_expr(ret_expr)?
+                } else {
+                    self.check_stmt(body)?;
+                    return_type
+                        .clone()
+                        .unwrap_or_else(|| Type::Named("Any".to_string(), Vec::new()))
+                };
+
+                self.current_return_type = prev_return;
+                self.env.exit_scope();
+                Ok(Type::Function(param_tys, Box::new(inferred_ret)))
+            }
             Expr::Match(target, arms) => {
                 let target_ty = self.check_expr(target)?;
 
@@ -820,16 +1216,23 @@ impl TypeChecker {
                 let mut common_ret_ty: Option<Type> = None;
 
                 for (pat, arm_expr) in arms {
-                    // MVP: We do not check pattern exhaustiveness rigorously unless it's a catch-all.
-                    // If pattern is Identifier and it's not "_", it could be a variable binding, but we haven't scoped it.
-                    // Actually, if it's Identifier, we just treat it as a binding (but we won't add to scope yet to keep it simple, or we can).
-                    if let ast::MatchPattern::CatchAll = pat {
-                        has_catch_all = true;
+                    self.env.enter_scope();
+                    match pat {
+                        ast::MatchPattern::CatchAll => {
+                            has_catch_all = true;
+                        }
+                        ast::MatchPattern::Identifier(id) => {
+                            has_catch_all = true;
+                            self.env.define(id.clone(), target_ty.clone(), false);
+                        }
+                        ast::MatchPattern::Literal(_) => {}
                     }
 
                     let arm_ty = self.check_expr(arm_expr)?;
+                    self.env.exit_scope();
+
                     if let Some(ref c_ty) = common_ret_ty {
-                        if *c_ty != arm_ty {
+                        if !self.types_match(c_ty, &arm_ty) {
                             return Err(TypeError {
                                 message: format!(
                                     "Match arms have incompatible return types. Expected {:?}, found {:?}",
