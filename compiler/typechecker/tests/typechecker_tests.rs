@@ -278,3 +278,31 @@ fn test_async_await_typing() {
         "Cannot use 'await' on a non-Future type",
     );
 }
+
+#[test]
+fn test_unwrap_or_else_flow_and_type_checking() {
+    check_ok(
+        r#"
+        int? maybe() { return null; }
+        int test_return() {
+            var v = maybe() or {
+                return 0;
+            };
+            return v;
+        }
+    "#,
+    );
+
+    check_err(
+        r#"
+        int? maybe() { return null; }
+        int test_missing_return() {
+            var v = maybe() or {
+                var x = 1;
+            };
+            return v;
+        }
+    "#,
+        "'or' fallback block must return, call error(), or evaluate to a compatible value",
+    );
+}

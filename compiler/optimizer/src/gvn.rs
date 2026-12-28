@@ -27,6 +27,19 @@ pub fn run(mut func: MirFunction) -> MirFunction {
                     // First time seeing this computation in this block
                     value_table.insert(key, *dest);
                 }
+            } else if matches!(
+                rvalue,
+                Rvalue::PropertyAssign(..)
+                    | Rvalue::IndexAssign(..)
+                    | Rvalue::Call { .. }
+                    | Rvalue::MethodCall(..)
+            ) {
+                // Memory or side-effecting calls may mutate heap fields, arrays, or maps.
+                value_table.retain(|k, _| {
+                    !k.starts_with("Prop(")
+                        && !k.starts_with("Index(")
+                        && !k.starts_with("Len(")
+                });
             }
         }
     }

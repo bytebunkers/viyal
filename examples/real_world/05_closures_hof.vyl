@@ -1,0 +1,10 @@
+int apply(int x, fn(int) -> int f) {
+    return f(x);
+}
+
+void main() {
+    var factor = 3;
+    var scale = fn(int n) => n * factor;
+    print(scale(7));
+    print(apply(10, scale));
+}

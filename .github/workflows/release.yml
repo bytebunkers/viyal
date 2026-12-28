@@ -20,14 +20,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             artifact_name: viyal.exe
             asset_name: viyal-${{ github.ref_name }}-windows.zip
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            artifact_name: viyal
-            asset_name: viyal-${{ github.ref_name }}-macos-intel.tar.gz
-          - os: macos-14 # M1/Silicon runner
-            target: aarch64-apple-darwin
-            artifact_name: viyal
-            asset_name: viyal-${{ github.ref_name }}-macos-silicon.tar.gz
+         
 
     steps:
       - name: Checkout code

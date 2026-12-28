@@ -22,13 +22,13 @@ fn print_usage() {
     println!("Viyal Language CLI");
     println!("Usage:");
     println!("  viyal new <name>         - Create a new Viyal project");
-    println!("  viyal run [file.vyl]      - Run a Viyal program or project");
+    println!("  viyal run [--optimize|--jit|--max-heap <N>] [file.vyl] - Run a Viyal program or project");
     println!("  viyal test [file.vyl]     - Run tests in a Viyal program or project");
     println!("  viyal debug <file.vyl>    - Debug a Viyal program");
     println!(
         "  viyal build <file.vyl>    - Build a Viyal program to an executable (requires C compiler)"
     );
-    println!("  viyal format <file.vyl>   - Format a Viyal program");
+    println!("  viyal format [--write|--check] <file.vyl> - Format a Viyal program");
     println!("  viyal analyze <file.vyl>  - Run static analysis on a Viyal program");
     println!("  viyal add <pkg> <path>    - Add a path dependency to viyal.toml");
     println!("  viyal install             - Resolve dependencies and update viyal.lock");
@@ -64,7 +64,7 @@ fn create_linker() -> ModuleLinker {
     linker
 }
 
-fn execute_file(file_path: &str, use_mir: bool, use_jit: bool) -> bool {
+fn execute_file(file_path: &str, use_mir: bool, use_jit: bool, max_heap: Option<usize>) -> bool {
     let source = fs::read_to_string(file_path).unwrap_or_default();
 
     let mut linker = create_linker();
@@ -93,7 +93,9 @@ fn execute_file(file_path: &str, use_mir: bool, use_jit: bool) -> bool {
         mir_program = optimize(mir_program);
         match backend::jit::execute_jit(&mir_program) {
             Ok(res) => {
-                println!("{}", res);
+                if res != 0 {
+                    println!("{}", res);
+                }
                 return true;
             }
             Err(e) => {
@@ -128,6 +130,7 @@ fn execute_file(file_path: &str, use_mir: bool, use_jit: bool) -> bool {
     };
 
     let mut vm = VM::new(chunk);
+    vm.set_max_heap(max_heap);
     register_stdlib(&mut vm);
 
     let mut output = String::new();
@@ -302,15 +305,26 @@ fn main() {
         }
         "run" => {
             let mut watch_mode = false;
+            let mut max_heap: Option<usize> = None;
             let mut file_args = vec![];
-            for arg in args.iter().skip(2) {
+            let mut i = 2;
+            while i < args.len() {
+                let arg = &args[i];
                 if arg == "--watch" {
                     watch_mode = true;
                 } else if arg == "--optimize" || arg == "--jit" {
-                    continue;
+                    // handled below
+                } else if arg == "--max-heap" {
+                    if let Some(val) = args.get(i + 1) {
+                        max_heap = val.parse::<usize>().ok();
+                        i += 1;
+                    }
+                } else if let Some(val) = arg.strip_prefix("--max-heap=") {
+                    max_heap = val.parse::<usize>().ok();
                 } else {
                     file_args.push(arg.clone());
                 }
+                i += 1;
             }
 
             let file_path = if file_args.len() > 0 {
@@ -344,7 +358,15 @@ fn main() {
                 }
             };
 
-            execute_file(&file_path, args.contains(&"--optimize".to_string()), args.contains(&"--jit".to_string()));
+            let success = execute_file(
+                &file_path,
+                args.contains(&"--optimize".to_string()),
+                args.contains(&"--jit".to_string()),
+                max_heap,
+            );
+            if !success && !watch_mode {
+                process::exit(1);
+            }
 
             if watch_mode {
                 let watch_path = match pub_tool::find_project_root() {
@@ -375,7 +397,7 @@ fn main() {
                                 // Clear terminal for a fresh output
                                 print!("{esc}[2J{esc}[1;1H", esc = 27 as char);
                                 println!("Change detected, reloading...");
-                                execute_file(&file_path, false, false);
+                                execute_file(&file_path, false, false, max_heap);
                                 println!("Waiting for changes...");
                             }
                         }
@@ -443,11 +465,22 @@ fn main() {
             dbg.start_repl();
         }
         "format" => {
-            if args.len() < 3 {
+            let mut write_in_place = false;
+            let mut check_only = false;
+            let mut file_path = "";
+            for arg in args.iter().skip(2) {
+                if arg == "--write" || arg == "-w" {
+                    write_in_place = true;
+                } else if arg == "--check" {
+                    check_only = true;
+                } else {
+                    file_path = arg.as_str();
+                }
+            }
+            if file_path.is_empty() {
                 eprintln!("Error: Missing file path for 'format'");
                 process::exit(1);
             }
-            let file_path = &args[2];
             let source = fs::read_to_string(file_path).unwrap_or_else(|_| {
                 eprintln!("Error: Could not read file {}", file_path);
                 process::exit(1);
@@ -455,8 +488,23 @@ fn main() {
 
             match format(&source) {
                 Ok(formatted) => {
-                    // For MVP, just print to stdout
-                    println!("{}", formatted);
+                    if check_only {
+                        let norm_src = source.replace("\r\n", "\n");
+                        let norm_fmt = formatted.replace("\r\n", "\n");
+                        if norm_src.trim() != norm_fmt.trim() {
+                            eprintln!("Needs formatting: {}", file_path);
+                            process::exit(1);
+                        }
+                        println!("Format check passed: {}", file_path);
+                    } else if write_in_place {
+                        if let Err(e) = fs::write(file_path, &formatted) {
+                            eprintln!("Error writing formatted file {}: {}", file_path, e);
+                            process::exit(1);
+                        }
+                        println!("Formatted {}", file_path);
+                    } else {
+                        println!("{}", formatted);
+                    }
                 }
                 Err(e) => {
                     eprintln!("Format error: {}", e);

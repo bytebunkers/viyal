@@ -1,0 +1,31 @@
+async int compute_tax(int subtotal) {
+    return subtotal / 10;
+}
+
+int transition_order(int state, int amount) {
+    return match state {
+        1 => {
+            var fee = 5;
+            return amount + fee;
+        },
+        2 => {
+            var discount = 15;
+            return amount - discount;
+        },
+        _ => amount,
+    };
+}
+
+void main() {
+    var base = 200;
+    var adjusted = transition_order(1, base);
+    var tax = await compute_tax(adjusted);
+    var total = adjusted + tax;
+    print(total);
+
+    var bonus = 10;
+    var add_bonus = fn(int x) => x + bonus;
+    print(add_bonus(total));
+
+    print(transition_order(2, 100));
+}

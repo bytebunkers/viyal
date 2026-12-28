@@ -109,25 +109,64 @@ extern "C" fn viyal_os_exit(code: i64) -> i64 {
     std::process::exit(code as i32)
 }
 extern "C" fn viyal_map_new(_cap: i64) -> i64 {
-    let map: Box<HashMap<String, i64>> = Box::new(HashMap::new());
+    let map: Box<HashMap<String, (i64, bool)>> = Box::new(HashMap::new());
     Box::into_raw(map) as i64
 }
 extern "C" fn viyal_map_set(map_ptr: i64, key: *const c_char, val: i64) -> i64 {
     if map_ptr == 0 {
         return 0;
     }
-    let map = unsafe { &mut *(map_ptr as *mut HashMap<String, i64>) };
+    let map = unsafe { &mut *(map_ptr as *mut HashMap<String, (i64, bool)>) };
     let k = unsafe { read_c_str(key) };
-    map.insert(k, val);
+    map.insert(k, (val, false));
+    val
+}
+extern "C" fn viyal_map_set_str(map_ptr: i64, key: *const c_char, val: i64) -> i64 {
+    if map_ptr == 0 {
+        return 0;
+    }
+    let map = unsafe { &mut *(map_ptr as *mut HashMap<String, (i64, bool)>) };
+    let k = unsafe { read_c_str(key) };
+    map.insert(k, (val, true));
     val
 }
 extern "C" fn viyal_map_get(map_ptr: i64, key: *const c_char) -> i64 {
     if map_ptr == 0 {
         return 0;
     }
-    let map = unsafe { &*(map_ptr as *const HashMap<String, i64>) };
+    let map = unsafe { &*(map_ptr as *const HashMap<String, (i64, bool)>) };
     let k = unsafe { read_c_str(key) };
-    *map.get(&k).unwrap_or(&0)
+    map.get(&k).map(|(v, _)| *v).unwrap_or(0)
+}
+extern "C" fn viyal_json_stringify(map_ptr: i64) -> *mut c_char {
+    if map_ptr == 0 {
+        return CString::new("{}").unwrap().into_raw();
+    }
+    let map = unsafe { &*(map_ptr as *const HashMap<String, (i64, bool)>) };
+    let mut keys: Vec<&String> = map.keys().collect();
+    keys.sort();
+    let mut out = String::from("{");
+    for (i, k) in keys.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        let escaped_k = k.replace('\\', "\\\\").replace('"', "\\\"");
+        out.push('"');
+        out.push_str(&escaped_k);
+        out.push_str("\":");
+        let (v, is_str) = map[*k];
+        if is_str {
+            let s = unsafe { read_c_str(v as *const c_char) };
+            let escaped_v = s.replace('\\', "\\\\").replace('"', "\\\"");
+            out.push('"');
+            out.push_str(&escaped_v);
+            out.push('"');
+        } else {
+            out.push_str(&v.to_string());
+        }
+    }
+    out.push('}');
+    CString::new(out).unwrap().into_raw()
 }
 
 pub fn execute_jit(program: &MirProgram) -> Result<i64, String> {
@@ -163,7 +202,9 @@ pub fn execute_jit(program: &MirProgram) -> Result<i64, String> {
     builder.symbol("viyal_os_exit", viyal_os_exit as *const u8);
     builder.symbol("viyal_map_new", viyal_map_new as *const u8);
     builder.symbol("viyal_map_set", viyal_map_set as *const u8);
+    builder.symbol("viyal_map_set_str", viyal_map_set_str as *const u8);
     builder.symbol("viyal_map_get", viyal_map_get as *const u8);
+    builder.symbol("viyal_json_stringify", viyal_json_stringify as *const u8);
 
     let mut module = JITModule::new(builder);
     let mut ctx = module.make_context();

@@ -42,6 +42,11 @@ impl Analyzer {
                     self.visit_stmt(&method.body.node);
                 }
             }
+            Decl::VarDecl { initializer, .. } => {
+                if let Some(init) = initializer {
+                    self.visit_expr(&init.node);
+                }
+            }
             Decl::TypeAlias { .. } | Decl::Import { .. } => {
                 // Currently no expressions inside type aliases to analyze
             }

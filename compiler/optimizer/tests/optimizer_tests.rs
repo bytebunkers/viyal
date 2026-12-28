@@ -12,6 +12,7 @@ fn new_func() -> MirFunction {
         return_type: None,
         locals: vec![],
         basic_blocks: vec![],
+        spans: HashMap::new(),
     }
 }
 

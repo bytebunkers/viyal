@@ -259,3 +259,38 @@ fn test_vm_gc_soak_bounded_heap() {
     );
     assert_eq!(output, "8997000\n");
 }
+
+#[test]
+fn test_vm_max_heap_limit_triggers_clean_error() {
+    let src = r#"
+        class Node(int v) {}
+        class Main {
+            void run() {
+                var a = new Node(1);
+                var b = new Node(2);
+                var c = new Node(3);
+                var d = new Node(4);
+                print(a.v + b.v + c.v + d.v);
+            }
+        }
+    "#;
+    let mut parser = parser::Parser::new(src);
+    let program = parser.parse_program().expect("Parse failed");
+    let mut tc = typechecker::TypeChecker::new();
+    tc.check_program(&program).expect("Typecheck failed");
+    let compiled = BytecodeCompiler::new().compile(&program).unwrap();
+    let mut vm = VM::new(compiled);
+    vm.set_max_heap(Some(2));
+    let mut output = String::new();
+    let res = vm.run(&mut output);
+    match res {
+        InterpretResult::RuntimeError(msg) => {
+            assert!(
+                msg.contains("Heap limit exceeded"),
+                "Unexpected error: {}",
+                msg
+            );
+        }
+        other => panic!("Expected Heap limit exceeded error, got {:?}", other),
+    }
+}

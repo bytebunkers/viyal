@@ -33,7 +33,7 @@ pub fn viyal_type_to_cl(ty: &Option<Type>) -> Option<types::Type> {
 }
 
 fn is_string_type(ty: &Type) -> bool {
-    matches!(ty, Type::Named(n, _) if n == "String")
+    matches!(ty, Type::Named(n, _) if n == "String" || n == "string")
 }
 
 // ─── FunctionTranslator ───────────────────────────────────────────────────────
@@ -45,6 +45,7 @@ pub struct FunctionTranslator<'a> {
     func_refs: HashMap<String, cranelift_codegen::ir::FuncRef>,
     data_refs: HashMap<String, cranelift_codegen::ir::GlobalValue>,
     pub mir_program: &'a MirProgram,
+    pub unsupported_calls: Vec<String>,
 }
 
 impl<'a> FunctionTranslator<'a> {
@@ -61,6 +62,7 @@ impl<'a> FunctionTranslator<'a> {
             func_refs,
             data_refs,
             mir_program,
+            unsupported_calls: Vec::new(),
         }
     }
 
@@ -91,7 +93,7 @@ impl<'a> FunctionTranslator<'a> {
         }
     }
 
-    pub fn translate(mut self, mir_fn: &MirFunction) {
+    pub fn translate(mut self, mir_fn: &MirFunction) -> Vec<String> {
         // 1. Declare a Cranelift Variable for every MIR local.
         for (idx, local_decl) in mir_fn.locals.iter().enumerate() {
             let var = Variable::from_u32(idx as u32);
@@ -137,6 +139,7 @@ impl<'a> FunctionTranslator<'a> {
 
         self.builder.seal_all_blocks();
         self.builder.finalize();
+        self.unsupported_calls
     }
 
     fn translate_stmt(&mut self, stmt: &Statement, mir_fn: &MirFunction) {
@@ -340,6 +343,11 @@ impl<'a> FunctionTranslator<'a> {
                         results[0]
                     }
                 } else {
+                    if callee_name.starts_with("viyal_")
+                        && !self.unsupported_calls.contains(&callee_name)
+                    {
+                        self.unsupported_calls.push(callee_name);
+                    }
                     self.builder.ins().iconst(types::I64, 0)
                 }
             }
@@ -487,13 +495,21 @@ impl<'a> FunctionTranslator<'a> {
                     let cap = self.builder.ins().iconst(types::I64, (pairs.len().max(4)) as i64);
                     let call = self.builder.ins().call(new_ref, &[cap]);
                     let map_ptr = self.builder.inst_results(call)[0];
-                    if let Some(&set_ref) = self.func_refs.get("viyal_map_set") {
-                        for (k, v) in pairs {
-                            let k_raw = self.translate_operand(k);
-                            let k_val = self.coerce_val(k_raw, types::I64);
-                            let v_raw = self.translate_operand(v);
-                            let v_val = self.coerce_val(v_raw, types::I64);
-                            self.builder.ins().call(set_ref, &[map_ptr, k_val, v_val]);
+                    let set_int_ref = self.func_refs.get("viyal_map_set").copied();
+                    let set_str_ref = self.func_refs.get("viyal_map_set_str").copied();
+                    for (k, v) in pairs {
+                        let k_raw = self.translate_operand(k);
+                        let k_val = self.coerce_val(k_raw, types::I64);
+                        let v_raw = self.translate_operand(v);
+                        let v_val = self.coerce_val(v_raw, types::I64);
+                        let is_str = self.operand_ast_type(v, mir_fn).as_ref().is_some_and(is_string_type);
+                        let set_ref = if is_str {
+                            set_str_ref.or(set_int_ref)
+                        } else {
+                            set_int_ref
+                        };
+                        if let Some(fref) = set_ref {
+                            self.builder.ins().call(fref, &[map_ptr, k_val, v_val]);
                         }
                     }
                     return map_ptr;
@@ -865,7 +881,13 @@ pub fn compile_mir_function<M: Module>(
     {
         let builder = FunctionBuilder::new(&mut ctx.func, fb_ctx);
         let translator = FunctionTranslator::new(builder, func_refs, data_refs, program);
-        translator.translate(mir_fn);
+        let unsupported = translator.translate(mir_fn);
+        if !unsupported.is_empty() {
+            return Err(format!(
+                "Unsupported native stdlib function(s) in Cranelift backend: {}",
+                unsupported.join(", ")
+            ));
+        }
     }
 
     module
@@ -920,7 +942,9 @@ pub fn compile_mir_program<M: Module>(
     declare_fn("viyal_os_exit", &[types::I64], types::I64);
     declare_fn("viyal_map_new", &[types::I64], types::I64);
     declare_fn("viyal_map_set", &[types::I64, types::I64, types::I64], types::I64);
+    declare_fn("viyal_map_set_str", &[types::I64, types::I64, types::I64], types::I64);
     declare_fn("viyal_map_get", &[types::I64, types::I64], types::I64);
+    declare_fn("viyal_json_stringify", &[types::I64], types::I64);
 
     // Define read-only null-terminated string literals
     let mut data_ids: HashMap<String, DataId> = HashMap::new();

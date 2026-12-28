@@ -173,6 +173,15 @@ impl CGenerator {
                 self.indent_level -= 1;
                 self.output.push_str("}\n\n");
             }
+            Decl::VarDecl {
+                name, type_annot, ..
+            } => {
+                let c_type = type_annot
+                    .as_ref()
+                    .map(|t| self.type_to_c(t))
+                    .unwrap_or_else(|| "long long".to_string());
+                writeln!(&mut self.output, "{} {};", c_type, name).unwrap();
+            }
             Decl::TypeAlias {
                 name, target_type, ..
             } => {

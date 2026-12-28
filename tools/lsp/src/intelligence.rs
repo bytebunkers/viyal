@@ -149,6 +149,13 @@ pub fn provide_completion(text: &str, _pos: Position) -> Vec<CompletionItem> {
                         ..Default::default()
                     });
                 }
+                Decl::VarDecl { name, .. } => {
+                    items.push(CompletionItem {
+                        label: name.clone(),
+                        kind: Some(CompletionItemKind::VARIABLE),
+                        ..Default::default()
+                    });
+                }
                 Decl::TypeAlias { name, .. } => {
                     items.push(CompletionItem {
                         label: name.clone(),
@@ -220,7 +227,7 @@ pub fn provide_definition(text: &str, uri: Url, pos: Position) -> Option<Locatio
                     found_span = Some(sp);
                 }
             }
-            Decl::TypeAlias { name, .. } if name == &word => {
+            Decl::TypeAlias { name, .. } | Decl::VarDecl { name, .. } if name == &word => {
                 found_span = Some(decl.span.clone());
                 break;
             }

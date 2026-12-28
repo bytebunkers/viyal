@@ -1,0 +1,16 @@
+void main() {
+    mut scores = [82, 91, 74, 98, 85];
+    scores[2] = 80;
+
+    mut total = 0;
+    for s in scores {
+        total = total + s;
+    }
+    print(total);
+
+    mut counts = {"ok": 0, "err": 0};
+    counts["ok"] = 4;
+    counts["err"] = 1;
+    print(counts["ok"]);
+    print(counts["err"]);
+}

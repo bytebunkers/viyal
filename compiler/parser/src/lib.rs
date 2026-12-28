@@ -91,6 +91,36 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_type(&mut self) -> Result<Type, ParseError> {
+        if self.check(&Token::Fn) {
+            self.advance(); // consume 'fn'
+            self.consume(Token::LParen, "Expected '(' after 'fn' in function type")?;
+            let mut param_types = Vec::new();
+            if !self.check(&Token::RParen) {
+                loop {
+                    param_types.push(self.parse_type()?);
+                    if self.check(&Token::Comma) {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+            }
+            self.consume(Token::RParen, "Expected ')' after function parameter types")?;
+            let return_type = if self.check(&Token::Minus) {
+                self.advance();
+                self.consume(Token::Greater, "Expected '->' in function type")?;
+                self.parse_type()?
+            } else {
+                Type::Named("void".to_string(), Vec::new())
+            };
+            let mut ty = Type::Function(param_types, Box::new(return_type));
+            if self.check(&Token::Question) {
+                self.advance();
+                ty = Type::Option(Box::new(ty));
+            }
+            return Ok(ty);
+        }
+
         let name = self.consume_identifier("Expected type name")?;
         let mut ty = if name == "Map" && self.check(&Token::Less) {
             self.advance(); // consume '<'
@@ -365,6 +395,36 @@ impl<'a> Parser<'a> {
                     is_exported,
                 },
                 span,
+            })
+        } else if self.check(&Token::Var) || self.check(&Token::Mut) {
+            let is_final = if self.check(&Token::Var) {
+                self.advance();
+                true
+            } else {
+                self.advance();
+                false
+            };
+            let name = self.consume_identifier("Expected variable name")?;
+            let mut type_annot = None;
+            if self.check(&Token::Colon) {
+                self.advance();
+                type_annot = Some(self.parse_type()?);
+            }
+            let mut initializer = None;
+            if self.check(&Token::Eq) {
+                self.advance();
+                initializer = Some(self.parse_expression()?);
+            }
+            let semi = self.consume(Token::Semi, "Expected ';' after variable declaration")?;
+            Ok(Spanned {
+                node: Decl::VarDecl {
+                    is_final,
+                    type_annot,
+                    name,
+                    initializer,
+                    is_exported,
+                },
+                span: start..semi.span.end,
             })
         } else if self.check(&Token::TypeKeyword) {
             self.advance();
@@ -905,15 +965,23 @@ impl<'a> Parser<'a> {
             self.consume(Token::FatArrow, "Expected '=>' after match pattern")?;
 
             let body = if self.check(&Token::LBrace) {
-                // If it's a block, we parse it as a block statement and wrap it in an expression if needed,
-                // But AST expects Expr for match body. We might need a BlockExpr, or we can just parse block
-                // Let's parse a block and convert to Expr, or just parse an expression.
-                // Wait, if it's a block, it should be an expression that evaluates to the last stmt.
-                // For MVP, let's just parse single expressions. The user can use IIFEs if they need blocks, or we add BlockExpr later.
-                // Wait, the user asked to support blocks! Let's just parse it as an expression for now to keep AST simple,
-                // or wait, let's check if there is a BlockExpr. The AST has Expr::Block? No, only Stmt::Block.
-                // Let's just parse `parse_expression` for now and I'll explain we can add BlockExpr later.
-                self.parse_expression()?
+                let block = self.parse_block()?;
+                let block_span = block.span.clone();
+                Spanned {
+                    node: Expr::Call(
+                        Box::new(Spanned {
+                            node: Expr::Lambda {
+                                params: Vec::new(),
+                                return_type: None,
+                                body: Box::new(block),
+                            },
+                            span: block_span.clone(),
+                        }),
+                        Vec::new(),
+                        Vec::new(),
+                    ),
+                    span: block_span,
+                }
             } else {
                 self.parse_expression()?
             };

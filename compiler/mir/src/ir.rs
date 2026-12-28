@@ -114,6 +114,8 @@ pub struct MirFunction {
     pub basic_blocks: Vec<BasicBlock>,
     pub return_type: Option<Type>,
     pub params: Vec<Local>, // Indices into `locals`
+    /// Maps (block_id, stmt_index) to source line/offset for diagnostics and debugger stepping.
+    pub spans: HashMap<(usize, usize), usize>,
 }
 
 impl MirFunction {
@@ -124,7 +126,12 @@ impl MirFunction {
             basic_blocks: Vec::new(),
             return_type,
             params: Vec::new(),
+            spans: HashMap::new(),
         }
+    }
+
+    pub fn stmt_line(&self, block_id: usize, stmt_idx: usize) -> usize {
+        self.spans.get(&(block_id, stmt_idx)).copied().unwrap_or(1)
     }
 }
 

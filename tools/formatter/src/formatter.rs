@@ -112,6 +112,25 @@ impl Formatter {
                 self.dedent();
                 self.push_line("}");
             }
+            Decl::VarDecl {
+                is_final,
+                name,
+                type_annot,
+                initializer,
+                ..
+            } => {
+                let kw = if *is_final { "var" } else { "mut" };
+                self.push(&format!("{} {}", kw, name));
+                if let Some(ty) = type_annot {
+                    self.push(": ");
+                    self.format_type(ty);
+                }
+                if let Some(init) = initializer {
+                    self.push(" = ");
+                    self.format_expr(&init.node);
+                }
+                self.push_line(";");
+            }
             Decl::TypeAlias {
                 name, target_type, ..
             } => {

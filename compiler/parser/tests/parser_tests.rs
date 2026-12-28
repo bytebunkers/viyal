@@ -248,10 +248,37 @@ fn test_multiline_spans() {
 // BUG REGRESSION TESTS
 
 #[test]
-fn test_bug_top_level_variables_unsupported() {
-    // The parser expects only classes, functions, aliases, and imports at the top level.
-    // `var x = 1;` at top level is interpreted as a function starting with an invalid type.
-    let errs = parse_err("var x = 1;");
-    assert!(!errs.is_empty());
-    assert_eq!(errs[0].message, "Expected type name");
+fn test_top_level_variables_supported() {
+    let program = parse_ok("var x = 1; mut y: int = 2;");
+    assert_eq!(program.declarations.len(), 2);
+}
+
+#[test]
+fn test_match_block_arm() {
+    let program = parse_ok(
+        r#"
+        int run(int x) {
+            return match x {
+                1 => {
+                    var y = 10;
+                    return y + 1;
+                },
+                _ => 0,
+            };
+        }
+    "#,
+    );
+    assert_eq!(program.declarations.len(), 1);
+}
+
+#[test]
+fn test_function_type_annotation() {
+    let program = parse_ok(
+        r#"
+        int apply(int x, fn(int) -> int f) {
+            return f(x);
+        }
+    "#,
+    );
+    assert_eq!(program.declarations.len(), 1);
 }

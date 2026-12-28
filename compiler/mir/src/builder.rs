@@ -7,6 +7,7 @@ pub struct MirBuilder {
     program: MirProgram,
     current_func: Option<MirFunction>,
     current_block: usize,
+    current_line: usize,
     scopes: Vec<HashMap<String, Local>>,
     lambda_counter: usize,
 }
@@ -23,6 +24,7 @@ impl MirBuilder {
             program: MirProgram::default(),
             current_func: None,
             current_block: 0,
+            current_line: 1,
             scopes: vec![HashMap::new()],
             lambda_counter: 0,
         }
@@ -258,6 +260,9 @@ impl MirBuilder {
     fn visit_stmt(&mut self, stmt: &HirStmt) {
         match stmt {
             HirStmt::Expr(expr) => {
+                if expr.span.start > 0 {
+                    self.current_line = expr.span.start;
+                }
                 let _ = self.visit_expr(&expr.node);
             }
             HirStmt::VarDecl {
@@ -266,6 +271,11 @@ impl MirBuilder {
                 initializer,
                 ..
             } => {
+                if let Some(init) = initializer {
+                    if init.span.start > 0 {
+                        self.current_line = init.span.start;
+                    }
+                }
                 let init_op = initializer.as_ref().map(|init| self.visit_expr(&init.node));
                 let ty = type_annot.clone().unwrap_or_else(|| {
                     init_op
@@ -409,7 +419,7 @@ impl MirBuilder {
                     if let HirExpr::Identifier(mod_name) = &obj.node {
                         if matches!(
                             mod_name.as_str(),
-                            "math" | "fs" | "str" | "time" | "os"
+                            "math" | "fs" | "str" | "time" | "os" | "json" | "http" | "path" | "process" | "channel"
                         ) {
                             let mut arg_ops = Vec::new();
                             for arg in args {
@@ -425,7 +435,9 @@ impl MirBuilder {
                                 ("str", "contains") | ("fs", "exists") => {
                                     Type::Named("bool".to_string(), Vec::new())
                                 }
-                                ("fs", "readText") => Type::Named("String".to_string(), Vec::new()),
+                                ("fs", "readText") | ("json", "stringify") => {
+                                    Type::Named("String".to_string(), Vec::new())
+                                }
                                 _ => Type::Named("Any".to_string(), Vec::new()),
                             };
                             let local = self.add_local(ret_ty, None);
@@ -1008,7 +1020,10 @@ impl MirBuilder {
 
     fn add_statement(&mut self, stmt: Statement) {
         let func = self.current_func.as_mut().unwrap();
+        let stmt_idx = func.basic_blocks[self.current_block].statements.len();
         func.basic_blocks[self.current_block].statements.push(stmt);
+        func.spans
+            .insert((self.current_block, stmt_idx), self.current_line);
     }
 
     fn set_terminator(&mut self, term: Terminator) {

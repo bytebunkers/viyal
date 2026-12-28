@@ -135,8 +135,21 @@ impl TypeChecker {
         }
         if let (Type::Named(exp_name, exp_args), Type::Named(fnd_name, fnd_args)) = (expected, found)
         {
-            if exp_args.is_empty() && fnd_args.is_empty() && self.env.is_subclass_of(fnd_name, exp_name) {
-                return true;
+            if exp_args.is_empty() && fnd_args.is_empty() {
+                fn norm(s: &str) -> &str {
+                    match s {
+                        "string" => "String",
+                        "int" => "Int",
+                        "float" => "Float",
+                        "bool" => "Bool",
+                        other => other,
+                    }
+                }
+                if norm(exp_name) == norm(fnd_name)
+                    || self.env.is_subclass_of(fnd_name, exp_name)
+                {
+                    return true;
+                }
             }
         }
         if let Type::Named(name, _) = expected {
@@ -325,6 +338,43 @@ impl TypeChecker {
                 self.current_return_type = prev_return;
                 self.env.exit_scope();
             }
+            Decl::VarDecl {
+                is_final,
+                type_annot,
+                name,
+                initializer,
+                ..
+            } => {
+                let init_ty = if let Some(init) = initializer {
+                    Some(self.check_expr(init)?)
+                } else {
+                    None
+                };
+                let var_ty = match (type_annot, init_ty) {
+                    (Some(annot), Some(it)) => {
+                        let resolved = self.env.resolve_type(annot);
+                        if !self.types_match(&resolved, &it) {
+                            return Err(TypeError {
+                                message: format!(
+                                    "Top-level variable '{}' type mismatch",
+                                    name
+                                ),
+                                expected: Some(resolved),
+                                found: Some(it),
+                                span: initializer
+                                    .as_ref()
+                                    .map(|e| e.span.clone())
+                                    .unwrap_or(0..0),
+                            });
+                        }
+                        resolved
+                    }
+                    (Some(annot), None) => self.env.resolve_type(annot),
+                    (None, Some(it)) => it,
+                    (None, None) => Type::Named("Any".to_string(), Vec::new()),
+                };
+                self.env.define(name.clone(), var_ty, *is_final);
+            }
             Decl::TypeAlias { .. } => {
                 // Already registered in check_program's pre-pass.
                 // Nothing further to verify here for the MVP.
@@ -334,6 +384,27 @@ impl TypeChecker {
             }
         }
         Ok(())
+    }
+
+    fn stmt_always_exits(stmt: &Stmt) -> bool {
+        match stmt {
+            Stmt::Return(_) => true,
+            Stmt::Expr(expr) => matches!(
+                &expr.node,
+                Expr::Call(callee, _, _)
+                    if matches!(&callee.node, Expr::Identifier(name) if name == "error")
+            ),
+            Stmt::Block(stmts) => stmts.iter().any(|s| Self::stmt_always_exits(&s.node)),
+            Stmt::If {
+                then_branch,
+                else_branch: Some(else_branch),
+                ..
+            } => {
+                Self::stmt_always_exits(&then_branch.node)
+                    && Self::stmt_always_exits(&else_branch.node)
+            }
+            _ => false,
+        }
     }
 
     fn check_stmt(&mut self, stmt: &Spanned<Stmt>) -> Result<(), TypeError> {
@@ -1132,18 +1203,51 @@ impl TypeChecker {
             }
             Expr::UnwrapOrElse(inner, block) => {
                 let inner_ty = self.check_expr(inner)?;
-                self.check_stmt(block)?; // we assume block returns or panics for MVP
-                match inner_ty {
-                    Type::Result(t) => Ok(*t),
-                    Type::Option(t) => Ok(*t),
-                    _ => Err(TypeError {
-                        message: "Cannot use 'or' on a type that is not a Result or Option"
-                            .to_string(),
-                        expected: None,
-                        found: Some(inner_ty),
-                        span: expr.span.clone(),
-                    }),
+                let unwrapped_ty = match inner_ty {
+                    Type::Result(t) | Type::Option(t) => *t,
+                    _ => {
+                        return Err(TypeError {
+                            message: "Cannot use 'or' on a type that is not a Result or Option"
+                                .to_string(),
+                            expected: None,
+                            found: Some(inner_ty),
+                            span: expr.span.clone(),
+                        });
+                    }
+                };
+                self.check_stmt(block)?;
+                if !Self::stmt_always_exits(&block.node) {
+                    let fallback_expr = match &block.node {
+                        Stmt::Block(stmts) => stmts.last().and_then(|s| match &s.node {
+                            Stmt::Expr(e) => Some(e),
+                            _ => None,
+                        }),
+                        Stmt::Expr(e) => Some(e),
+                        _ => None,
+                    };
+                    if let Some(fb) = fallback_expr {
+                        let fb_ty = self.check_expr(fb)?;
+                        if !self.types_match(&unwrapped_ty, &fb_ty) {
+                            return Err(TypeError {
+                                message: format!(
+                                    "'or' fallback expression type '{}' is not compatible with expected '{}'",
+                                    fb_ty, unwrapped_ty
+                                ),
+                                expected: Some(unwrapped_ty),
+                                found: Some(fb_ty),
+                                span: fb.span.clone(),
+                            });
+                        }
+                    } else {
+                        return Err(TypeError {
+                            message: "'or' fallback block must return, call error(), or evaluate to a compatible value".to_string(),
+                            expected: Some(unwrapped_ty),
+                            found: None,
+                            span: block.span.clone(),
+                        });
+                    }
                 }
+                Ok(unwrapped_ty)
             }
             Expr::This => {
                 if let Some(class_name) = &self.current_class_name {

@@ -1,0 +1,13 @@
+async int double_async(int x) {
+    return x * 2;
+}
+
+async int run_async() {
+    var fut = double_async(21);
+    var res = await fut;
+    return res;
+}
+
+void main() {
+    print(await run_async());
+}

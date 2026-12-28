@@ -1,0 +1,21 @@
+int? check_stock(int available, int requested) {
+    if (available >= requested) {
+        return available - requested;
+    }
+    return null;
+}
+
+void main() {
+    mut stock = {"apples": 50, "oranges": 20, "bananas": 5};
+    var remaining = check_stock(stock["oranges"], 8) or {
+        print("out of stock");
+        return;
+    };
+    stock["oranges"] = remaining;
+
+    var shortfall = check_stock(stock["bananas"], 10) or {
+        print("restock bananas");
+        return;
+    };
+    print(shortfall);
+}

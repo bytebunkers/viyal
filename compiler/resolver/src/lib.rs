@@ -136,6 +136,9 @@ impl ModuleLinker {
                 }
                 Decl::TypeAlias {
                     name, is_exported, ..
+                }
+                | Decl::VarDecl {
+                    name, is_exported, ..
                 } => {
                     if *is_exported || module_name == "main" {
                         local_exports.insert(name.clone());
@@ -190,7 +193,7 @@ impl ModuleLinker {
                         rename_map.insert(name.clone(), mangled.clone());
                         *name = mangled;
                     }
-                    Decl::TypeAlias { name, .. } => {
+                    Decl::TypeAlias { name, .. } | Decl::VarDecl { name, .. } => {
                         let mangled = format!("{}::{}", module_name, name);
                         rename_map.insert(name.clone(), mangled.clone());
                         *name = mangled;
@@ -294,6 +297,18 @@ impl Renamer {
             }
             Decl::TypeAlias { target_type, .. } => {
                 self.rename_type(target_type);
+            }
+            Decl::VarDecl {
+                type_annot,
+                initializer,
+                ..
+            } => {
+                if let Some(ty) = type_annot {
+                    self.rename_type(ty);
+                }
+                if let Some(init) = initializer {
+                    self.visit_expr(init);
+                }
             }
             Decl::Import { .. } => {}
         }

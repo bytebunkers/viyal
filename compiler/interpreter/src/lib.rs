@@ -47,7 +47,7 @@ impl<'a> Interpreter<'a> {
             Decl::Function(method, _) => {
                 self.execute_stmt(&method.body.node)?;
             }
-            Decl::TypeAlias { .. } | Decl::Import { .. } => {
+            Decl::TypeAlias { .. } | Decl::VarDecl { .. } | Decl::Import { .. } => {
                 // No runtime effect for aliases in the simple tree-walk interpreter
             }
         }

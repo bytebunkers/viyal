@@ -122,6 +122,13 @@ pub enum Decl {
         is_exported: bool,
     },
     Function(Method, bool), // (Method, is_exported)
+    VarDecl {
+        is_final: bool,
+        type_annot: Option<Type>,
+        name: String,
+        initializer: Option<Spanned<Expr>>,
+        is_exported: bool,
+    },
     TypeAlias {
         name: String,
         target_type: Type,

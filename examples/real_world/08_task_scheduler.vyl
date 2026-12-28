@@ -1,0 +1,37 @@
+class Job(int id, int priority, int cost) {
+    int score() {
+        return this.priority * 10 - this.cost;
+    }
+
+    int isUrgent() {
+        if (this.priority >= 8) {
+            return 1;
+        }
+        return 0;
+    }
+}
+
+int schedule_total() {
+    var j1 = new Job(1, 5, 10);
+    var j2 = new Job(2, 9, 15);
+    var j3 = new Job(3, 8, 5);
+    var j4 = new Job(4, 3, 2);
+
+    mut total_score = 0;
+    mut urgent_count = 0;
+
+    var scores = [j1.score(), j2.score(), j3.score(), j4.score()];
+    for s in scores {
+        if (s > 50) {
+            total_score = total_score + s;
+        }
+    }
+
+    urgent_count = j1.isUrgent() + j2.isUrgent() + j3.isUrgent() + j4.isUrgent();
+    print(urgent_count);
+    return total_score;
+}
+
+void main() {
+    print(schedule_total());
+}

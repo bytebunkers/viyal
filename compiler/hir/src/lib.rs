@@ -267,8 +267,8 @@ impl HirLowerer {
 
         for decl in &program.declarations {
             match &decl.node {
-                Decl::TypeAlias { .. } => {
-                    // Expanded inline everywhere in HIR
+                Decl::TypeAlias { .. } | Decl::VarDecl { .. } => {
+                    // Type aliases expanded inline; top-level VarDecl handled at module scope
                 }
                 Decl::Class { type_params, .. } if !type_params.is_empty() => {
                     // Monomorphized on demand from concrete instantiations
@@ -355,7 +355,7 @@ impl HirLowerer {
         subst: &HashMap<String, Type>,
     ) -> Option<HirDecl> {
         match decl {
-            Decl::TypeAlias { .. } => None,
+            Decl::TypeAlias { .. } | Decl::VarDecl { .. } => None,
             Decl::Import { path, items } => Some(HirDecl::Import {
                 path: path.clone(),
                 items: items.clone(),

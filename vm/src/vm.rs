@@ -31,6 +31,7 @@ pub struct VM {
     stack: Vec<Value>,
     gc: GcAllocator<GcObj>,
     gc_threshold: usize,
+    max_heap: Option<usize>,
     natives: HashMap<String, NativeBinding>,
     breakpoints: HashSet<usize>,
     is_paused: bool,
@@ -53,6 +54,7 @@ impl VM {
             stack: Vec::new(),
             gc: GcAllocator::new(),
             gc_threshold: 1024,
+            max_heap: None,
             natives: HashMap::new(),
             breakpoints: HashSet::new(),
             is_paused: false,
@@ -60,6 +62,10 @@ impl VM {
             method_chunks: program.method_chunks,
             functions: HashMap::new(),
         }
+    }
+
+    pub fn set_max_heap(&mut self, limit: Option<usize>) {
+        self.max_heap = limit;
     }
 
     pub fn live_object_count(&self) -> usize {
@@ -146,10 +152,23 @@ impl VM {
         swept
     }
 
-    fn maybe_collect_garbage(&mut self) {
+    fn maybe_collect_garbage(&mut self) -> Result<(), String> {
         if self.gc.live_count() >= self.gc_threshold {
             self.collect_garbage();
         }
+        if let Some(max) = self.max_heap {
+            if self.gc.live_count() >= max {
+                self.collect_garbage();
+                if self.gc.live_count() >= max {
+                    return Err(format!(
+                        "Heap limit exceeded: {} live objects (max {})",
+                        self.gc.live_count(),
+                        max
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn register_native(&mut self, binding: NativeBinding) {
@@ -186,7 +205,7 @@ impl VM {
     }
 
     pub fn allocate(&mut self, obj: GcObj) -> usize {
-        self.maybe_collect_garbage();
+        let _ = self.maybe_collect_garbage();
         self.gc.allocate(obj).0
     }
 
@@ -541,7 +560,9 @@ impl VM {
                     }
                 }
                 OpCode::OpClosure(chunk_idx, arity, cap_count) => {
-                    self.maybe_collect_garbage();
+                    if let Err(msg) = self.maybe_collect_garbage() {
+                        return InterpretResult::RuntimeError(msg);
+                    }
                     let mut captures = Vec::with_capacity(cap_count as usize);
                     for _ in 0..cap_count {
                         captures.push(self.stack.pop().unwrap());
@@ -599,7 +620,9 @@ impl VM {
                     let name_val = frame.chunk.constants[name_idx].clone();
                     if let Value::String(name) = name_val {
                         if let Some(Value::Object(class_handle)) = self.globals.get(&name).cloned() {
-                            self.maybe_collect_garbage();
+                            if let Err(msg) = self.maybe_collect_garbage() {
+                                return InterpretResult::RuntimeError(msg);
+                            }
                             let instance = InstanceObj {
                                 class_handle,
                                 fields: HashMap::new(),
@@ -880,7 +903,9 @@ impl VM {
                     self.globals.insert(global_name, val);
                 }
                 OpCode::OpArray(count) => {
-                    self.maybe_collect_garbage();
+                    if let Err(msg) = self.maybe_collect_garbage() {
+                        return InterpretResult::RuntimeError(msg);
+                    }
                     let mut elements = Vec::new();
                     for _ in 0..count {
                         elements.push(self.stack.pop().unwrap());
@@ -891,7 +916,9 @@ impl VM {
                     self.stack.push(Value::Object(handle.0));
                 }
                 OpCode::OpMap(count) => {
-                    self.maybe_collect_garbage();
+                    if let Err(msg) = self.maybe_collect_garbage() {
+                        return InterpretResult::RuntimeError(msg);
+                    }
                     let mut entries = HashMap::new();
                     let mut pairs = Vec::new();
                     for _ in 0..count {

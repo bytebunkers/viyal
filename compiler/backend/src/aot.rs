@@ -20,6 +20,51 @@ const VIYAL_RT_SHIM_C: &str = r#"#include <stdio.h>
 #include <math.h>
 #include <time.h>
 
+typedef struct ViyalAllocNode {
+    struct ViyalAllocNode* next;
+    unsigned char data[];
+} ViyalAllocNode;
+
+static ViyalAllocNode* viyal_alloc_head = NULL;
+static int viyal_atexit_registered = 0;
+
+static void viyal_arena_free_all(void) {
+    ViyalAllocNode* cur = viyal_alloc_head;
+    while (cur) {
+        ViyalAllocNode* next = cur->next;
+        free(cur);
+        cur = next;
+    }
+    viyal_alloc_head = NULL;
+}
+
+static void* viyal_arena_alloc(size_t size) {
+    if (!viyal_atexit_registered) {
+        atexit(viyal_arena_free_all);
+        viyal_atexit_registered = 1;
+    }
+    ViyalAllocNode* node = (ViyalAllocNode*)malloc(sizeof(ViyalAllocNode) + size);
+    if (!node) {
+        fprintf(stderr, "viyal runtime: out of memory (%zu bytes)\n", size);
+        exit(1);
+    }
+    node->next = viyal_alloc_head;
+    viyal_alloc_head = node;
+    return node->data;
+}
+
+static ViyalAllocNode* viyal_arena_mark(void) {
+    return viyal_alloc_head;
+}
+
+static void viyal_arena_reset(ViyalAllocNode* mark) {
+    while (viyal_alloc_head && viyal_alloc_head != mark) {
+        ViyalAllocNode* next = viyal_alloc_head->next;
+        free(viyal_alloc_head);
+        viyal_alloc_head = next;
+    }
+}
+
 int64_t print(int64_t val) {
     printf("%lld\n", (long long)val);
     return 0;
@@ -48,7 +93,7 @@ char* viyal_str_concat(const char* a, const char* b) {
     const char* sa = a ? a : "";
     const char* sb = b ? b : "";
     size_t la = strlen(sa), lb = strlen(sb);
-    char* out = (char*)malloc(la + lb + 1);
+    char* out = (char*)viyal_arena_alloc(la + lb + 1);
     memcpy(out, sa, la);
     memcpy(out + la, sb, lb + 1);
     return out;
@@ -100,7 +145,7 @@ char* viyal_fs_readText(const char* path) {
     fseek(f, 0, SEEK_END);
     long len = ftell(f);
     fseek(f, 0, SEEK_SET);
-    char* buf = (char*)malloc((size_t)len + 1);
+    char* buf = (char*)viyal_arena_alloc((size_t)len + 1);
     if (len > 0) fread(buf, 1, (size_t)len, f);
     buf[len] = '\0';
     fclose(f);
@@ -121,46 +166,145 @@ typedef struct {
     int64_t cap;
     char** keys;
     int64_t* vals;
+    uint8_t* tags;
 } ViyalMap;
+
+static uint64_t viyal_hash_str(const char* s) {
+    uint64_t h = 14695981039346656037ULL;
+    while (*s) {
+        h ^= (unsigned char)(*s++);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+static void viyal_map_grow(ViyalMap* m) {
+    int64_t old_cap = m->cap;
+    char** old_keys = m->keys;
+    int64_t* old_vals = m->vals;
+    uint8_t* old_tags = m->tags;
+    m->cap = old_cap * 2;
+    m->keys = (char**)calloc((size_t)m->cap, sizeof(char*));
+    m->vals = (int64_t*)calloc((size_t)m->cap, sizeof(int64_t));
+    m->tags = (uint8_t*)calloc((size_t)m->cap, sizeof(uint8_t));
+    uint64_t mask = (uint64_t)(m->cap - 1);
+    for (int64_t i = 0; i < old_cap; i++) {
+        if (old_keys[i]) {
+            uint64_t idx = viyal_hash_str(old_keys[i]) & mask;
+            while (m->keys[idx]) {
+                idx = (idx + 1) & mask;
+            }
+            m->keys[idx] = old_keys[i];
+            m->vals[idx] = old_vals[i];
+            m->tags[idx] = old_tags[i];
+        }
+    }
+    free(old_keys);
+    free(old_vals);
+    free(old_tags);
+}
 
 int64_t viyal_map_new(int64_t cap) {
     ViyalMap* m = (ViyalMap*)malloc(sizeof(ViyalMap));
+    int64_t real_cap = 8;
+    while (real_cap < cap * 2) real_cap *= 2;
     m->len = 0;
-    m->cap = cap > 4 ? cap : 4;
-    m->keys = (char**)malloc(sizeof(char*) * (size_t)m->cap);
-    m->vals = (int64_t*)malloc(sizeof(int64_t) * (size_t)m->cap);
+    m->cap = real_cap;
+    m->keys = (char**)calloc((size_t)m->cap, sizeof(char*));
+    m->vals = (int64_t*)calloc((size_t)m->cap, sizeof(int64_t));
+    m->tags = (uint8_t*)calloc((size_t)m->cap, sizeof(uint8_t));
     return (int64_t)(uintptr_t)m;
 }
 
-int64_t viyal_map_set(int64_t ptr, const char* key, int64_t val) {
+static int64_t viyal_map_set_tagged(int64_t ptr, const char* key, int64_t val, uint8_t tag) {
     ViyalMap* m = (ViyalMap*)(uintptr_t)ptr;
     if (!m || !key) return 0;
-    for (int64_t i = 0; i < m->len; i++) {
-        if (strcmp(m->keys[i], key) == 0) {
-            m->vals[i] = val;
+    if ((m->len + 1) * 10 >= m->cap * 7) {
+        viyal_map_grow(m);
+    }
+    uint64_t mask = (uint64_t)(m->cap - 1);
+    uint64_t idx = viyal_hash_str(key) & mask;
+    while (m->keys[idx]) {
+        if (strcmp(m->keys[idx], key) == 0) {
+            m->vals[idx] = val;
+            m->tags[idx] = tag;
             return val;
         }
+        idx = (idx + 1) & mask;
     }
-    if (m->len >= m->cap) {
-        m->cap *= 2;
-        m->keys = (char**)realloc(m->keys, sizeof(char*) * (size_t)m->cap);
-        m->vals = (int64_t*)realloc(m->vals, sizeof(int64_t) * (size_t)m->cap);
-    }
-    m->keys[m->len] = viyal_str_concat(key, "");
-    m->vals[m->len] = val;
+    m->keys[idx] = viyal_str_concat(key, "");
+    m->vals[idx] = val;
+    m->tags[idx] = tag;
     m->len++;
     return val;
+}
+
+int64_t viyal_map_set(int64_t ptr, const char* key, int64_t val) {
+    return viyal_map_set_tagged(ptr, key, val, 0);
+}
+
+int64_t viyal_map_set_str(int64_t ptr, const char* key, int64_t val) {
+    return viyal_map_set_tagged(ptr, key, val, 1);
 }
 
 int64_t viyal_map_get(int64_t ptr, const char* key) {
     ViyalMap* m = (ViyalMap*)(uintptr_t)ptr;
     if (!m || !key) return 0;
-    for (int64_t i = 0; i < m->len; i++) {
-        if (strcmp(m->keys[i], key) == 0) {
-            return m->vals[i];
+    uint64_t mask = (uint64_t)(m->cap - 1);
+    uint64_t idx = viyal_hash_str(key) & mask;
+    while (m->keys[idx]) {
+        if (strcmp(m->keys[idx], key) == 0) {
+            return m->vals[idx];
         }
+        idx = (idx + 1) & mask;
     }
     return 0;
+}
+
+char* viyal_json_stringify(int64_t ptr) {
+    ViyalMap* m = (ViyalMap*)(uintptr_t)ptr;
+    if (!m) {
+        return viyal_str_concat("{}", "");
+    }
+    size_t cap = 64;
+    size_t len = 0;
+    char* buf = (char*)malloc(cap);
+    buf[len++] = '{';
+    int first = 1;
+    for (int64_t i = 0; i < m->cap; i++) {
+        if (!m->keys[i]) continue;
+        char val_buf[64];
+        const char* val_str = "";
+        int is_str = m->tags[i] == 1;
+        if (is_str) {
+            val_str = m->vals[i] ? (const char*)(uintptr_t)m->vals[i] : "";
+        } else {
+            snprintf(val_buf, sizeof(val_buf), "%lld", (long long)m->vals[i]);
+            val_str = val_buf;
+        }
+        size_t need = strlen(m->keys[i]) + strlen(val_str) + 12;
+        if (len + need >= cap) {
+            while (len + need >= cap) cap *= 2;
+            buf = (char*)realloc(buf, cap);
+        }
+        if (!first) buf[len++] = ',';
+        first = 0;
+        buf[len++] = '"';
+        memcpy(buf + len, m->keys[i], strlen(m->keys[i]));
+        len += strlen(m->keys[i]);
+        buf[len++] = '"';
+        buf[len++] = ':';
+        if (is_str) buf[len++] = '"';
+        memcpy(buf + len, val_str, strlen(val_str));
+        len += strlen(val_str);
+        if (is_str) buf[len++] = '"';
+    }
+    buf[len++] = '}';
+    buf[len] = '\0';
+    char* managed = (char*)viyal_arena_alloc(len + 1);
+    memcpy(managed, buf, len + 1);
+    free(buf);
+    return managed;
 }
 "#;
 

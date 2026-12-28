@@ -1,0 +1,5 @@
+void main() {
+    print(math.abs(-42));
+    var encoded = json.stringify({"lang": "viyal"});
+    print(encoded);
+}

@@ -1,0 +1,25 @@
+int? parse_positive(int x) {
+    if (x > 0) {
+        return x;
+    }
+    return null;
+}
+
+int label_score(int s) {
+    return match s {
+        100 => {
+            var bonus = 1;
+            return s + bonus;
+        },
+        0 => 0,
+        _ => s,
+    };
+}
+
+void main() {
+    var val = parse_positive(-5) or {
+        print("fallback used");
+        return;
+    };
+    print(label_score(val));
+}

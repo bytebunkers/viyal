@@ -1,0 +1,25 @@
+class Account(string owner, int balance) {
+    int deposit(int amount) {
+        if (amount > 0) {
+            this.balance = this.balance + amount;
+        }
+        return this.balance;
+    }
+
+    int withdraw(int amount) {
+        if (amount > this.balance) {
+            return -1;
+        }
+        this.balance = this.balance - amount;
+        return this.balance;
+    }
+}
+
+class Main {
+    void run() {
+        var acct = new Account("Ada", 500);
+        print(acct.deposit(250));
+        print(acct.withdraw(100));
+        print(acct.withdraw(9000));
+    }
+}
