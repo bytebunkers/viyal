@@ -61,3 +61,47 @@ fn test_stdlib_channel_module() {
     assert!(matches!(res, InterpretResult::Ok), "VM error: {:?}", res);
     assert_eq!(output, "123\n");
 }
+
+#[test]
+fn test_collections_encoding_and_log_modules() {
+    let src = r#"
+        class Main {
+            void run() {
+                var arr = collections.range(1, 4);
+                var rev = collections.reverse(arr);
+                print(rev[0]);
+                print(collections.contains(arr, 2));
+
+                var m = {"b": 2, "a": 1};
+                var ks = collections.keys(m);
+                print(ks[0]);
+                print(collections.hasKey(m, "a"));
+
+                var hex = encoding.hexEncode("hi");
+                print(hex);
+                print(encoding.hexDecode(hex));
+
+                var b64 = encoding.base64Encode("viyal");
+                print(encoding.base64Decode(b64));
+                print(encoding.fnv1a("viyal") != 0);
+
+                log.info("stdlib ok");
+            }
+        }
+    "#;
+
+    let mut parser = parser::Parser::new(src);
+    let program = parser.parse_program().expect("Parse failed");
+    let mut tc = typechecker::TypeChecker::new();
+    tc.check_program(&program).expect("Typecheck failed");
+    let compiled = bytecode::compiler::BytecodeCompiler::new()
+        .compile(&program)
+        .unwrap();
+    let mut vm = VM::new(compiled);
+    register_stdlib(&mut vm);
+
+    let mut output = String::new();
+    let res = vm.run(&mut output);
+    assert!(matches!(res, InterpretResult::Ok), "VM error: {:?}", res);
+    assert_eq!(output, "3\ntrue\na\ntrue\n6869\nhi\nviyal\ntrue\n");
+}

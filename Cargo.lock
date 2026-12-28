@@ -807,6 +807,7 @@ name = "lsp"
 version = "0.3.1"
 dependencies = [
  "ast",
+ "formatter",
  "lexer",
  "lsp-server",
  "lsp-types",

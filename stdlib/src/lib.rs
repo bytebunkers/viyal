@@ -2,10 +2,13 @@ use vm::object::NativeBinding;
 use vm::vm::VM;
 
 pub mod channel;
+pub mod collections;
+pub mod encoding;
 pub mod fs;
 pub mod http;
 pub mod io;
 pub mod json;
+pub mod log;
 pub mod math;
 pub mod os;
 pub mod path;
@@ -176,6 +179,43 @@ pub fn register_stdlib(vm: &mut VM) {
             ("recv", 1, channel::channel_recv),
             ("tryRecv", 1, channel::channel_try_recv),
             ("close", 1, channel::channel_close),
+        ],
+    );
+
+    // collections module
+    vm.register_module(
+        "collections",
+        vec![
+            ("range", 2, collections::range),
+            ("reverse", 1, collections::reverse),
+            ("contains", 2, collections::contains),
+            ("unique", 1, collections::unique),
+            ("keys", 1, collections::keys),
+            ("values", 1, collections::values),
+            ("hasKey", 2, collections::has_key),
+        ],
+    );
+
+    // encoding module
+    vm.register_module(
+        "encoding",
+        vec![
+            ("hexEncode", 1, encoding::hex_encode),
+            ("hexDecode", 1, encoding::hex_decode),
+            ("base64Encode", 1, encoding::base64_encode),
+            ("base64Decode", 1, encoding::base64_decode),
+            ("fnv1a", 1, encoding::fnv1a),
+        ],
+    );
+
+    // log module
+    vm.register_module(
+        "log",
+        vec![
+            ("info", 1, log::info),
+            ("warn", 1, log::warn),
+            ("error", 1, log::error),
+            ("debug", 1, log::debug),
         ],
     );
 }

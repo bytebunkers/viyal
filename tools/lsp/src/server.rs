@@ -2,9 +2,9 @@ use crate::{diagnostics, intelligence};
 use lsp_server::{Connection, Message, Response};
 use lsp_types::{
     CompletionParams, CompletionResponse, DidChangeTextDocumentParams, DidOpenTextDocumentParams,
-    GotoDefinitionParams, GotoDefinitionResponse, HoverParams, Url,
+    DocumentFormattingParams, GotoDefinitionParams, GotoDefinitionResponse, HoverParams, Url,
     notification::{DidChangeTextDocument, DidOpenTextDocument, Notification},
-    request::{Completion, GotoDefinition, HoverRequest, Request},
+    request::{Completion, Formatting, GotoDefinition, HoverRequest, Request},
 };
 use std::collections::HashMap;
 use std::error::Error;
@@ -54,6 +54,16 @@ pub fn main_loop(
                             .and_then(|text| intelligence::provide_definition(text, uri.clone(), pos));
                         let result = loc.map(GotoDefinitionResponse::Scalar);
                         let resp = Response::new_ok(req.id, result);
+                        connection.sender.send(Message::Response(resp))?;
+                    }
+                    Formatting::METHOD => {
+                        let params: DocumentFormattingParams =
+                            serde_json::from_value(req.params).unwrap();
+                        let uri = &params.text_document.uri;
+                        let edits = documents
+                            .get(uri)
+                            .and_then(|text| intelligence::provide_formatting(text));
+                        let resp = Response::new_ok(req.id, edits);
                         connection.sender.send(Message::Response(resp))?;
                     }
                     _ => {}

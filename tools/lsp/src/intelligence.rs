@@ -2,7 +2,7 @@ use crate::diagnostics::byte_offset_to_position;
 use ast::{Decl, Stmt};
 use lsp_types::{
     CompletionItem, CompletionItemKind, Hover, HoverContents, Location, MarkupContent,
-    MarkupKind, Position, Range, Url,
+    MarkupKind, Position, Range, TextEdit, Url,
 };
 use parser::Parser;
 use typechecker::TypeChecker;
@@ -84,6 +84,7 @@ pub fn provide_hover(text: &str, pos: Position) -> Option<Hover> {
         info = Some(format!("```viyal\ntype {} = {};\n```", word, ty));
     } else if [
         "math", "fs", "os", "time", "http", "json", "path", "process", "str", "channel",
+        "collections", "encoding", "log",
     ]
     .contains(&word.as_str())
     {
@@ -99,7 +100,183 @@ pub fn provide_hover(text: &str, pos: Position) -> Option<Hover> {
     })
 }
 
-pub fn provide_completion(text: &str, _pos: Position) -> Vec<CompletionItem> {
+pub fn provide_formatting(text: &str) -> Option<Vec<TextEdit>> {
+    let formatted = formatter::format(text).ok()?;
+    let end_pos = byte_offset_to_position(text, text.len());
+    Some(vec![TextEdit {
+        range: Range {
+            start: Position {
+                line: 0,
+                character: 0,
+            },
+            end: end_pos,
+        },
+        new_text: formatted,
+    }])
+}
+
+fn dot_receiver_before(text: &str, pos: Position) -> Option<String> {
+    let offset = position_to_byte_offset(text, pos).min(text.len());
+    let prefix = &text[..offset];
+    // Strip any partial identifier typed after '.'
+    let trimmed = prefix.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+    let before_dot = trimmed.strip_suffix('.')?;
+    let start = before_dot
+        .rfind(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .map(|i| i + 1)
+        .unwrap_or(0);
+    let recv = before_dot[start..].trim();
+    if recv.is_empty() {
+        None
+    } else {
+        Some(recv.to_string())
+    }
+}
+
+fn stdlib_member_completions(module: &str) -> Option<Vec<CompletionItem>> {
+    let members: &[(&str, CompletionItemKind)] = match module {
+        "math" => &[
+            ("abs", CompletionItemKind::FUNCTION),
+            ("sqrt", CompletionItemKind::FUNCTION),
+            ("pow", CompletionItemKind::FUNCTION),
+            ("floor", CompletionItemKind::FUNCTION),
+            ("ceil", CompletionItemKind::FUNCTION),
+            ("round", CompletionItemKind::FUNCTION),
+            ("min", CompletionItemKind::FUNCTION),
+            ("max", CompletionItemKind::FUNCTION),
+            ("clamp", CompletionItemKind::FUNCTION),
+            ("log", CompletionItemKind::FUNCTION),
+            ("log2", CompletionItemKind::FUNCTION),
+            ("log10", CompletionItemKind::FUNCTION),
+            ("sin", CompletionItemKind::FUNCTION),
+            ("cos", CompletionItemKind::FUNCTION),
+            ("tan", CompletionItemKind::FUNCTION),
+            ("PI", CompletionItemKind::CONSTANT),
+            ("E", CompletionItemKind::CONSTANT),
+            ("random", CompletionItemKind::FUNCTION),
+        ],
+        "fs" => &[
+            ("readText", CompletionItemKind::FUNCTION),
+            ("writeText", CompletionItemKind::FUNCTION),
+            ("exists", CompletionItemKind::FUNCTION),
+        ],
+        "json" => &[
+            ("parse", CompletionItemKind::FUNCTION),
+            ("stringify", CompletionItemKind::FUNCTION),
+        ],
+        "str" => &[
+            ("len", CompletionItemKind::FUNCTION),
+            ("contains", CompletionItemKind::FUNCTION),
+            ("split", CompletionItemKind::FUNCTION),
+            ("trim", CompletionItemKind::FUNCTION),
+            ("toUpper", CompletionItemKind::FUNCTION),
+            ("toLower", CompletionItemKind::FUNCTION),
+        ],
+        "os" => &[("getenv", CompletionItemKind::FUNCTION)],
+        "time" => &[
+            ("now", CompletionItemKind::FUNCTION),
+            ("nowMillis", CompletionItemKind::FUNCTION),
+        ],
+        "http" => &[
+            ("get", CompletionItemKind::FUNCTION),
+            ("post", CompletionItemKind::FUNCTION),
+        ],
+        "path" => &[
+            ("join", CompletionItemKind::FUNCTION),
+            ("dirname", CompletionItemKind::FUNCTION),
+            ("basename", CompletionItemKind::FUNCTION),
+        ],
+        "process" => &[
+            ("exec", CompletionItemKind::FUNCTION),
+            ("exit", CompletionItemKind::FUNCTION),
+        ],
+        "channel" => &[
+            ("new", CompletionItemKind::FUNCTION),
+            ("send", CompletionItemKind::FUNCTION),
+            ("recv", CompletionItemKind::FUNCTION),
+        ],
+        "collections" => &[
+            ("range", CompletionItemKind::FUNCTION),
+            ("reverse", CompletionItemKind::FUNCTION),
+            ("contains", CompletionItemKind::FUNCTION),
+            ("unique", CompletionItemKind::FUNCTION),
+            ("keys", CompletionItemKind::FUNCTION),
+            ("values", CompletionItemKind::FUNCTION),
+            ("hasKey", CompletionItemKind::FUNCTION),
+        ],
+        "encoding" => &[
+            ("hexEncode", CompletionItemKind::FUNCTION),
+            ("hexDecode", CompletionItemKind::FUNCTION),
+            ("base64Encode", CompletionItemKind::FUNCTION),
+            ("base64Decode", CompletionItemKind::FUNCTION),
+            ("fnv1a", CompletionItemKind::FUNCTION),
+        ],
+        "log" => &[
+            ("info", CompletionItemKind::FUNCTION),
+            ("warn", CompletionItemKind::FUNCTION),
+            ("error", CompletionItemKind::FUNCTION),
+            ("debug", CompletionItemKind::FUNCTION),
+        ],
+        _ => return None,
+    };
+    Some(
+        members
+            .iter()
+            .map(|(name, kind)| CompletionItem {
+                label: (*name).to_string(),
+                kind: Some(*kind),
+                ..Default::default()
+            })
+            .collect(),
+    )
+}
+
+pub fn provide_completion(text: &str, pos: Position) -> Vec<CompletionItem> {
+    if let Some(receiver) = dot_receiver_before(text, pos) {
+        if let Some(stdlib_items) = stdlib_member_completions(&receiver) {
+            return stdlib_items;
+        }
+        let mut parser = Parser::new(text);
+        if let Ok(program) = parser.parse_program() {
+            let mut items = Vec::new();
+            for decl in &program.declarations {
+                if let Decl::Class {
+                    name,
+                    fields,
+                    primary_constructor,
+                    methods,
+                    ..
+                } = &decl.node
+                {
+                    if name == &receiver {
+                        for p in primary_constructor {
+                            items.push(CompletionItem {
+                                label: p.name.clone(),
+                                kind: Some(CompletionItemKind::FIELD),
+                                ..Default::default()
+                            });
+                        }
+                        for f in fields {
+                            items.push(CompletionItem {
+                                label: f.name.clone(),
+                                kind: Some(CompletionItemKind::FIELD),
+                                ..Default::default()
+                            });
+                        }
+                        for m in methods {
+                            items.push(CompletionItem {
+                                label: m.name.clone(),
+                                kind: Some(CompletionItemKind::METHOD),
+                                ..Default::default()
+                            });
+                        }
+                        return items;
+                    }
+                }
+            }
+        }
+    }
+
     let mut items = Vec::new();
     for kw in [
         "class", "extends", "implements", "var", "mut", "if", "else", "for", "while", "return",
@@ -114,8 +291,8 @@ pub fn provide_completion(text: &str, _pos: Position) -> Vec<CompletionItem> {
     }
 
     for module in [
-        "math", "fs", "os", "time", "http", "json", "path", "process", "str", "channel", "print",
-        "assert", "assertEq", "error",
+        "math", "fs", "os", "time", "http", "json", "path", "process", "str", "channel",
+        "collections", "encoding", "log", "print", "assert", "assertEq", "error",
     ] {
         items.push(CompletionItem {
             label: module.to_string(),

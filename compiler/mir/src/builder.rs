@@ -419,7 +419,19 @@ impl MirBuilder {
                     if let HirExpr::Identifier(mod_name) = &obj.node {
                         if matches!(
                             mod_name.as_str(),
-                            "math" | "fs" | "str" | "time" | "os" | "json" | "http" | "path" | "process" | "channel"
+                            "math"
+                                | "fs"
+                                | "str"
+                                | "time"
+                                | "os"
+                                | "json"
+                                | "http"
+                                | "path"
+                                | "process"
+                                | "channel"
+                                | "collections"
+                                | "encoding"
+                                | "log"
                         ) {
                             let mut arg_ops = Vec::new();
                             for arg in args {
