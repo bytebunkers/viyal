@@ -169,6 +169,205 @@ extern "C" fn viyal_json_stringify(map_ptr: i64) -> *mut c_char {
     CString::new(out).unwrap().into_raw()
 }
 
+// ─── Collections, Encoding, Log, Channel ──────────────────────────────────────
+
+unsafe fn alloc_i64_array(elems: &[i64]) -> i64 {
+    let mut buf = Vec::with_capacity(1 + elems.len());
+    buf.push(elems.len() as i64);
+    buf.extend_from_slice(elems);
+    let boxed = buf.into_boxed_slice();
+    Box::into_raw(boxed) as *mut i64 as i64
+}
+
+unsafe fn read_i64_array(arr_ptr: i64) -> &'static [i64] {
+    if arr_ptr == 0 {
+        return &[];
+    }
+    let ptr = arr_ptr as *const i64;
+    let len = unsafe { *ptr }.max(0) as usize;
+    unsafe { std::slice::from_raw_parts(ptr.add(1), len) }
+}
+
+extern "C" fn viyal_collections_range(start: i64, end: i64) -> i64 {
+    let elems: Vec<i64> = (start..end).collect();
+    unsafe { alloc_i64_array(&elems) }
+}
+
+extern "C" fn viyal_collections_reverse(arr_ptr: i64) -> i64 {
+    let mut elems = unsafe { read_i64_array(arr_ptr) }.to_vec();
+    elems.reverse();
+    unsafe { alloc_i64_array(&elems) }
+}
+
+extern "C" fn viyal_collections_unique(arr_ptr: i64) -> i64 {
+    let src = unsafe { read_i64_array(arr_ptr) };
+    let mut out = Vec::new();
+    for &v in src {
+        if !out.contains(&v) {
+            out.push(v);
+        }
+    }
+    unsafe { alloc_i64_array(&out) }
+}
+
+extern "C" fn viyal_collections_contains(arr_ptr: i64, target: i64) -> i8 {
+    let src = unsafe { read_i64_array(arr_ptr) };
+    if src.contains(&target) { 1 } else { 0 }
+}
+
+extern "C" fn viyal_collections_keys(map_ptr: i64) -> i64 {
+    if map_ptr == 0 {
+        return unsafe { alloc_i64_array(&[]) };
+    }
+    let map = unsafe { &*(map_ptr as *const HashMap<String, (i64, bool)>) };
+    let mut keys: Vec<&String> = map.keys().collect();
+    keys.sort();
+    let ptrs: Vec<i64> = keys
+        .into_iter()
+        .map(|k| CString::new(k.as_str()).unwrap().into_raw() as i64)
+        .collect();
+    unsafe { alloc_i64_array(&ptrs) }
+}
+
+extern "C" fn viyal_collections_has_key(map_ptr: i64, key: *const c_char) -> i8 {
+    if map_ptr == 0 {
+        return 0;
+    }
+    let map = unsafe { &*(map_ptr as *const HashMap<String, (i64, bool)>) };
+    let k = unsafe { read_c_str(key) };
+    if map.contains_key(&k) { 1 } else { 0 }
+}
+
+extern "C" fn viyal_encoding_hex_encode(s: *const c_char) -> *mut c_char {
+    let input = unsafe { read_c_str(s) };
+    let mut out = String::with_capacity(input.len() * 2);
+    for b in input.as_bytes() {
+        out.push_str(&format!("{:02x}", b));
+    }
+    CString::new(out).unwrap().into_raw()
+}
+
+extern "C" fn viyal_encoding_hex_decode(s: *const c_char) -> *mut c_char {
+    let input = unsafe { read_c_str(s) };
+    let mut bytes = Vec::with_capacity(input.len() / 2);
+    for i in (0..input.len()).step_by(2) {
+        if i + 2 <= input.len() {
+            if let Ok(b) = u8::from_str_radix(&input[i..i + 2], 16) {
+                bytes.push(b);
+            }
+        }
+    }
+    let decoded = String::from_utf8(bytes).unwrap_or_default();
+    CString::new(decoded).unwrap().into_raw()
+}
+
+const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+extern "C" fn viyal_encoding_base64_encode(s: *const c_char) -> *mut c_char {
+    let input = unsafe { read_c_str(s) };
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(((bytes.len() + 2) / 3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(B64_TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(B64_TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            B64_TABLE[((triple >> 6) & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            B64_TABLE[(triple & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+    }
+    CString::new(out).unwrap().into_raw()
+}
+
+extern "C" fn viyal_encoding_base64_decode(s: *const c_char) -> *mut c_char {
+    let input = unsafe { read_c_str(s) };
+    let val = |b: u8| -> u32 {
+        match b {
+            b'A'..=b'Z' => (b - b'A') as u32,
+            b'a'..=b'z' => (b - b'a' + 26) as u32,
+            b'0'..=b'9' => (b - b'0' + 52) as u32,
+            b'+' => 62,
+            b'/' => 63,
+            _ => 0,
+        }
+    };
+    let mut out = Vec::new();
+    for chunk in input.as_bytes().chunks(4) {
+        if chunk.len() < 4 {
+            break;
+        }
+        let triple = (val(chunk[0]) << 18)
+            | (val(chunk[1]) << 12)
+            | (val(chunk[2]) << 6)
+            | val(chunk[3]);
+        out.push(((triple >> 16) & 0xFF) as u8);
+        if chunk[2] != b'=' {
+            out.push(((triple >> 8) & 0xFF) as u8);
+        }
+        if chunk[3] != b'=' {
+            out.push((triple & 0xFF) as u8);
+        }
+    }
+    let decoded = String::from_utf8(out).unwrap_or_default();
+    CString::new(decoded).unwrap().into_raw()
+}
+
+extern "C" fn viyal_encoding_fnv1a(s: *const c_char) -> i64 {
+    let input = unsafe { read_c_str(s) };
+    let mut h: u64 = 14695981039346656037;
+    for b in input.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(1099511628211);
+    }
+    h as i64
+}
+
+extern "C" fn viyal_log_info(s: *const c_char) -> i64 {
+    println!("[INFO] {}", unsafe { read_c_str(s) });
+    0
+}
+extern "C" fn viyal_log_warn(s: *const c_char) -> i64 {
+    println!("[WARN] {}", unsafe { read_c_str(s) });
+    0
+}
+extern "C" fn viyal_log_error(s: *const c_char) -> i64 {
+    println!("[ERROR] {}", unsafe { read_c_str(s) });
+    0
+}
+extern "C" fn viyal_log_debug(s: *const c_char) -> i64 {
+    println!("[DEBUG] {}", unsafe { read_c_str(s) });
+    0
+}
+
+extern "C" fn viyal_channel_create() -> i64 {
+    let q: Box<std::collections::VecDeque<i64>> = Box::new(std::collections::VecDeque::new());
+    Box::into_raw(q) as i64
+}
+extern "C" fn viyal_channel_send(ch_ptr: i64, val: i64) -> i64 {
+    if ch_ptr == 0 {
+        return 0;
+    }
+    let q = unsafe { &mut *(ch_ptr as *mut std::collections::VecDeque<i64>) };
+    q.push_back(val);
+    0
+}
+extern "C" fn viyal_channel_recv(ch_ptr: i64) -> i64 {
+    if ch_ptr == 0 {
+        return 0;
+    }
+    let q = unsafe { &mut *(ch_ptr as *mut std::collections::VecDeque<i64>) };
+    q.pop_front().unwrap_or(0)
+}
+
 pub fn execute_jit(program: &MirProgram) -> Result<i64, String> {
     let mut flag_builder = settings::builder();
     flag_builder.set("opt_level", "speed").unwrap();
@@ -205,6 +404,25 @@ pub fn execute_jit(program: &MirProgram) -> Result<i64, String> {
     builder.symbol("viyal_map_set_str", viyal_map_set_str as *const u8);
     builder.symbol("viyal_map_get", viyal_map_get as *const u8);
     builder.symbol("viyal_json_stringify", viyal_json_stringify as *const u8);
+    builder.symbol("viyal_collections_range", viyal_collections_range as *const u8);
+    builder.symbol("viyal_collections_reverse", viyal_collections_reverse as *const u8);
+    builder.symbol("viyal_collections_unique", viyal_collections_unique as *const u8);
+    builder.symbol("viyal_collections_contains", viyal_collections_contains as *const u8);
+    builder.symbol("viyal_collections_keys", viyal_collections_keys as *const u8);
+    builder.symbol("viyal_collections_hasKey", viyal_collections_has_key as *const u8);
+    builder.symbol("viyal_encoding_hexEncode", viyal_encoding_hex_encode as *const u8);
+    builder.symbol("viyal_encoding_hexDecode", viyal_encoding_hex_decode as *const u8);
+    builder.symbol("viyal_encoding_base64Encode", viyal_encoding_base64_encode as *const u8);
+    builder.symbol("viyal_encoding_base64Decode", viyal_encoding_base64_decode as *const u8);
+    builder.symbol("viyal_encoding_fnv1a", viyal_encoding_fnv1a as *const u8);
+    builder.symbol("viyal_log_info", viyal_log_info as *const u8);
+    builder.symbol("viyal_log_warn", viyal_log_warn as *const u8);
+    builder.symbol("viyal_log_error", viyal_log_error as *const u8);
+    builder.symbol("viyal_log_debug", viyal_log_debug as *const u8);
+    builder.symbol("viyal_channel_create", viyal_channel_create as *const u8);
+    builder.symbol("viyal_channel_new", viyal_channel_create as *const u8);
+    builder.symbol("viyal_channel_send", viyal_channel_send as *const u8);
+    builder.symbol("viyal_channel_recv", viyal_channel_recv as *const u8);
 
     let mut module = JITModule::new(builder);
     let mut ctx = module.make_context();

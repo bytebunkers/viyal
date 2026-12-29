@@ -438,17 +438,42 @@ impl MirBuilder {
                                 arg_ops.push(self.visit_expr(&arg.node));
                             }
                             let ret_ty = match (mod_name.as_str(), method_name.as_str()) {
-                                ("str", "len") | ("math", "abs") | ("math", "min") | ("math", "max") | ("time", "nowMillis") => {
+                                ("str", "len")
+                                | ("math", "abs")
+                                | ("math", "min")
+                                | ("math", "max")
+                                | ("time", "nowMillis")
+                                | ("encoding", "fnv1a") => {
                                     Type::Named("int".to_string(), Vec::new())
                                 }
-                                ("math", "sqrt") | ("math", "pow") | ("math", "floor") | ("math", "ceil") => {
+                                ("math", "sqrt")
+                                | ("math", "pow")
+                                | ("math", "floor")
+                                | ("math", "ceil") => {
                                     Type::Named("double".to_string(), Vec::new())
                                 }
-                                ("str", "contains") | ("fs", "exists") => {
+                                ("str", "contains")
+                                | ("fs", "exists")
+                                | ("collections", "contains")
+                                | ("collections", "hasKey") => {
                                     Type::Named("bool".to_string(), Vec::new())
                                 }
-                                ("fs", "readText") | ("json", "stringify") => {
+                                ("fs", "readText")
+                                | ("json", "stringify")
+                                | ("encoding", "hexEncode")
+                                | ("encoding", "hexDecode")
+                                | ("encoding", "base64Encode")
+                                | ("encoding", "base64Decode") => {
                                     Type::Named("String".to_string(), Vec::new())
+                                }
+                                ("collections", "keys") => Type::Array(Box::new(Type::Named(
+                                    "String".to_string(),
+                                    Vec::new(),
+                                ))),
+                                ("collections", "range")
+                                | ("collections", "reverse")
+                                | ("collections", "unique") => {
+                                    Type::Array(Box::new(Type::Named("int".to_string(), Vec::new())))
                                 }
                                 _ => Type::Named("Any".to_string(), Vec::new()),
                             };
@@ -861,7 +886,12 @@ impl MirBuilder {
             HirExpr::Index(array, index) => {
                 let array_op = self.visit_expr(&array.node);
                 let index_op = self.visit_expr(&index.node);
-                let local = self.add_local(Type::Named("Any".to_string(), Vec::new()), None);
+                let elem_ty = match self.infer_operand_type(&array_op) {
+                    Type::Array(inner) => *inner,
+                    Type::Map(_, val_ty) => *val_ty,
+                    _ => Type::Named("Any".to_string(), Vec::new()),
+                };
+                let local = self.add_local(elem_ty, None);
                 self.add_statement(Statement::Assign(
                     local,
                     Rvalue::Index(array_op, index_op),

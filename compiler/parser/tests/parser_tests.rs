@@ -282,3 +282,15 @@ fn test_function_type_annotation() {
     );
     assert_eq!(program.declarations.len(), 1);
 }
+
+#[test]
+fn test_parenthesized_expressions() {
+    let program = parse_ok(
+        r#"
+        int mid(int lo, int hi) {
+            return (lo + hi) / 2;
+        }
+    "#,
+    );
+    assert_eq!(program.declarations.len(), 1);
+}

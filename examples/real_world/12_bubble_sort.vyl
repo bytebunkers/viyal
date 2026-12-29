@@ -1,0 +1,16 @@
+void main() {
+    mut arr = [64, 25, 12, 22, 11];
+    var n = 5;
+    for i in 0..n {
+        for j in 0..(n - i - 1) {
+            if (arr[j] > arr[j + 1]) {
+                var tmp = arr[j];
+                arr[j] = arr[j + 1];
+                arr[j + 1] = tmp;
+            }
+        }
+    }
+    for k in 0..n {
+        print(arr[k]);
+    }
+}

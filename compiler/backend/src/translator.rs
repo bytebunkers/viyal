@@ -945,6 +945,25 @@ pub fn compile_mir_program<M: Module>(
     declare_fn("viyal_map_set_str", &[types::I64, types::I64, types::I64], types::I64);
     declare_fn("viyal_map_get", &[types::I64, types::I64], types::I64);
     declare_fn("viyal_json_stringify", &[types::I64], types::I64);
+    declare_fn("viyal_collections_range", &[types::I64, types::I64], types::I64);
+    declare_fn("viyal_collections_reverse", &[types::I64], types::I64);
+    declare_fn("viyal_collections_unique", &[types::I64], types::I64);
+    declare_fn("viyal_collections_contains", &[types::I64, types::I64], types::I8);
+    declare_fn("viyal_collections_keys", &[types::I64], types::I64);
+    declare_fn("viyal_collections_hasKey", &[types::I64, types::I64], types::I8);
+    declare_fn("viyal_encoding_hexEncode", &[types::I64], types::I64);
+    declare_fn("viyal_encoding_hexDecode", &[types::I64], types::I64);
+    declare_fn("viyal_encoding_base64Encode", &[types::I64], types::I64);
+    declare_fn("viyal_encoding_base64Decode", &[types::I64], types::I64);
+    declare_fn("viyal_encoding_fnv1a", &[types::I64], types::I64);
+    declare_fn("viyal_log_info", &[types::I64], types::I64);
+    declare_fn("viyal_log_warn", &[types::I64], types::I64);
+    declare_fn("viyal_log_error", &[types::I64], types::I64);
+    declare_fn("viyal_log_debug", &[types::I64], types::I64);
+    declare_fn("viyal_channel_create", &[], types::I64);
+    declare_fn("viyal_channel_new", &[], types::I64);
+    declare_fn("viyal_channel_send", &[types::I64, types::I64], types::I64);
+    declare_fn("viyal_channel_recv", &[types::I64], types::I64);
 
     // Define read-only null-terminated string literals
     let mut data_ids: HashMap<String, DataId> = HashMap::new();

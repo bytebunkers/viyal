@@ -1,0 +1,22 @@
+void main() {
+    var arr = collections.range(1, 5);
+    var rev = collections.reverse(arr);
+    var uniq = collections.unique([1, 2, 2, 3, 1, 4]);
+    print(rev[0]);
+    print(collections.contains(uniq, 3));
+
+    var meta = {"env": "prod", "app": "viyal"};
+    var ks = collections.keys(meta);
+    print(ks[0]);
+    print(collections.hasKey(meta, "app"));
+
+    var hex = encoding.hexEncode("viyal");
+    print(hex);
+    print(encoding.hexDecode(hex));
+
+    var b64 = encoding.base64Encode("hello");
+    print(encoding.base64Decode(b64));
+    print(encoding.fnv1a("viyal") != 0);
+
+    log.info("pipeline complete");
+}

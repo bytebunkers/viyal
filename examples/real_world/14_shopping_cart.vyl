@@ -1,0 +1,31 @@
+class CartItem(int price, int qty) {
+    int lineTotal() {
+        return this.price * this.qty;
+    }
+}
+
+int apply_discount(int subtotal, int tier) {
+    return match tier {
+        1 => {
+            var off = subtotal / 10;
+            return subtotal - off;
+        },
+        2 => {
+            var off = subtotal / 5;
+            return subtotal - off;
+        },
+        _ => subtotal,
+    };
+}
+
+void main() {
+    var a = new CartItem(120, 2);
+    var b = new CartItem(80, 3);
+    var c = new CartItem(50, 1);
+    var subtotal = a.lineTotal() + b.lineTotal() + c.lineTotal();
+    var discounted = apply_discount(subtotal, 1);
+    var tax = discounted / 20;
+    print(subtotal);
+    print(discounted);
+    print(discounted + tax);
+}

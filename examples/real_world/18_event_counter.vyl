@@ -1,0 +1,11 @@
+void main() {
+    var events = ["hit", "miss", "hit", "hit", "miss", "err"];
+    mut counts = {"hit": 0, "miss": 0, "err": 0};
+    for e in events {
+        var prev = counts[e];
+        counts[e] = prev + 1;
+    }
+    print(counts["hit"]);
+    print(counts["miss"]);
+    print(counts["err"]);
+}

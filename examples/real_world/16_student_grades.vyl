@@ -1,0 +1,39 @@
+int letter_bucket(int score) {
+    if (score >= 90) {
+        return 4;
+    }
+    if (score >= 80) {
+        return 3;
+    }
+    if (score >= 70) {
+        return 2;
+    }
+    if (score >= 60) {
+        return 1;
+    }
+    return 0;
+}
+
+void main() {
+    var grades = [95, 82, 76, 58, 91, 67, 88];
+    mut total = 0;
+    mut high = grades[0];
+    mut low = grades[0];
+    mut honors = 0;
+    for g in grades {
+        total = total + g;
+        if (g > high) {
+            high = g;
+        }
+        if (g < low) {
+            low = g;
+        }
+        if (letter_bucket(g) >= 3) {
+            honors = honors + 1;
+        }
+    }
+    print(high);
+    print(low);
+    print(total / 7);
+    print(honors);
+}

@@ -1,0 +1,31 @@
+class RateLimiter(int tokens, int max_tokens) {
+    int allow(int cost) {
+        if (this.tokens >= cost) {
+            this.tokens = this.tokens - cost;
+            return 1;
+        }
+        return 0;
+    }
+
+    int refill(int amount) {
+        var next = this.tokens + amount;
+        if (next > this.max_tokens) {
+            this.tokens = this.max_tokens;
+        } else {
+            this.tokens = next;
+        }
+        return this.tokens;
+    }
+}
+
+void main() {
+    var rl = new RateLimiter(3, 5);
+    mut accepted = 0;
+    for i in 0..5 {
+        accepted = accepted + rl.allow(1);
+    }
+    print(accepted);
+    print(rl.refill(4));
+    print(rl.allow(2));
+    print(rl.tokens);
+}

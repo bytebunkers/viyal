@@ -1,0 +1,13 @@
+async int square_async(int x) {
+    return x * x;
+}
+
+void main() {
+    var ch = channel.create();
+    var v1 = await square_async(5);
+    var v2 = await square_async(6);
+    channel.send(ch, v1);
+    channel.send(ch, v2);
+    print(channel.recv(ch));
+    print(channel.recv(ch));
+}

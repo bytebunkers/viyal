@@ -306,6 +306,219 @@ char* viyal_json_stringify(int64_t ptr) {
     free(buf);
     return managed;
 }
+
+static int viyal_cmp_str_ptr(const void* a, const void* b) {
+    const char* sa = *(const char* const*)a;
+    const char* sb = *(const char* const*)b;
+    return strcmp(sa, sb);
+}
+
+int64_t viyal_collections_range(int64_t start, int64_t end) {
+    int64_t len = end > start ? (end - start) : 0;
+    int64_t* arr = (int64_t*)viyal_arena_alloc(sizeof(int64_t) * (size_t)(1 + len));
+    arr[0] = len;
+    for (int64_t i = 0; i < len; i++) {
+        arr[1 + i] = start + i;
+    }
+    return (int64_t)(uintptr_t)arr;
+}
+
+int64_t viyal_collections_reverse(int64_t ptr) {
+    if (!ptr) return viyal_collections_range(0, 0);
+    int64_t* src = (int64_t*)(uintptr_t)ptr;
+    int64_t len = src[0] > 0 ? src[0] : 0;
+    int64_t* dst = (int64_t*)viyal_arena_alloc(sizeof(int64_t) * (size_t)(1 + len));
+    dst[0] = len;
+    for (int64_t i = 0; i < len; i++) {
+        dst[1 + i] = src[1 + (len - 1 - i)];
+    }
+    return (int64_t)(uintptr_t)dst;
+}
+
+int64_t viyal_collections_unique(int64_t ptr) {
+    if (!ptr) return viyal_collections_range(0, 0);
+    int64_t* src = (int64_t*)(uintptr_t)ptr;
+    int64_t len = src[0] > 0 ? src[0] : 0;
+    int64_t* dst = (int64_t*)viyal_arena_alloc(sizeof(int64_t) * (size_t)(1 + len));
+    int64_t out_len = 0;
+    for (int64_t i = 0; i < len; i++) {
+        int found = 0;
+        for (int64_t j = 0; j < out_len; j++) {
+            if (dst[1 + j] == src[1 + i]) { found = 1; break; }
+        }
+        if (!found) dst[1 + out_len++] = src[1 + i];
+    }
+    dst[0] = out_len;
+    return (int64_t)(uintptr_t)dst;
+}
+
+int8_t viyal_collections_contains(int64_t ptr, int64_t target) {
+    if (!ptr) return 0;
+    int64_t* src = (int64_t*)(uintptr_t)ptr;
+    int64_t len = src[0] > 0 ? src[0] : 0;
+    for (int64_t i = 0; i < len; i++) {
+        if (src[1 + i] == target) return 1;
+    }
+    return 0;
+}
+
+int64_t viyal_collections_keys(int64_t ptr) {
+    ViyalMap* m = (ViyalMap*)(uintptr_t)ptr;
+    if (!m || m->len == 0) return viyal_collections_range(0, 0);
+    char** sorted = (char**)malloc(sizeof(char*) * (size_t)m->len);
+    int64_t n = 0;
+    for (int64_t i = 0; i < m->cap; i++) {
+        if (m->keys[i]) sorted[n++] = m->keys[i];
+    }
+    qsort(sorted, (size_t)n, sizeof(char*), viyal_cmp_str_ptr);
+    int64_t* arr = (int64_t*)viyal_arena_alloc(sizeof(int64_t) * (size_t)(1 + n));
+    arr[0] = n;
+    for (int64_t i = 0; i < n; i++) {
+        arr[1 + i] = (int64_t)(uintptr_t)sorted[i];
+    }
+    free(sorted);
+    return (int64_t)(uintptr_t)arr;
+}
+
+int8_t viyal_collections_hasKey(int64_t ptr, const char* key) {
+    ViyalMap* m = (ViyalMap*)(uintptr_t)ptr;
+    if (!m || !key) return 0;
+    uint64_t mask = (uint64_t)(m->cap - 1);
+    uint64_t idx = viyal_hash_str(key) & mask;
+    while (m->keys[idx]) {
+        if (strcmp(m->keys[idx], key) == 0) return 1;
+        idx = (idx + 1) & mask;
+    }
+    return 0;
+}
+
+char* viyal_encoding_hexEncode(const char* s) {
+    static const char HEX[] = "0123456789abcdef";
+    const char* src = s ? s : "";
+    size_t len = strlen(src);
+    char* out = (char*)viyal_arena_alloc(len * 2 + 1);
+    for (size_t i = 0; i < len; i++) {
+        unsigned char b = (unsigned char)src[i];
+        out[i * 2] = HEX[b >> 4];
+        out[i * 2 + 1] = HEX[b & 0xF];
+    }
+    out[len * 2] = '\0';
+    return out;
+}
+
+static int viyal_hex_val(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return 0;
+}
+
+char* viyal_encoding_hexDecode(const char* s) {
+    const char* src = s ? s : "";
+    size_t len = strlen(src);
+    size_t out_len = len / 2;
+    char* out = (char*)viyal_arena_alloc(out_len + 1);
+    for (size_t i = 0; i < out_len; i++) {
+        out[i] = (char)((viyal_hex_val(src[i * 2]) << 4) | viyal_hex_val(src[i * 2 + 1]));
+    }
+    out[out_len] = '\0';
+    return out;
+}
+
+char* viyal_encoding_base64Encode(const char* s) {
+    static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const unsigned char* src = (const unsigned char*)(s ? s : "");
+    size_t len = strlen((const char*)src);
+    size_t out_cap = ((len + 2) / 3) * 4 + 1;
+    char* out = (char*)viyal_arena_alloc(out_cap);
+    size_t o = 0;
+    for (size_t i = 0; i < len; i += 3) {
+        uint32_t b0 = src[i];
+        uint32_t b1 = (i + 1 < len) ? src[i + 1] : 0;
+        uint32_t b2 = (i + 2 < len) ? src[i + 2] : 0;
+        uint32_t t = (b0 << 16) | (b1 << 8) | b2;
+        out[o++] = T[(t >> 18) & 0x3F];
+        out[o++] = T[(t >> 12) & 0x3F];
+        out[o++] = (i + 1 < len) ? T[(t >> 6) & 0x3F] : '=';
+        out[o++] = (i + 2 < len) ? T[t & 0x3F] : '=';
+    }
+    out[o] = '\0';
+    return out;
+}
+
+static uint32_t viyal_b64_val(unsigned char c) {
+    if (c >= 'A' && c <= 'Z') return (uint32_t)(c - 'A');
+    if (c >= 'a' && c <= 'z') return (uint32_t)(c - 'a' + 26);
+    if (c >= '0' && c <= '9') return (uint32_t)(c - '0' + 52);
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return 0;
+}
+
+char* viyal_encoding_base64Decode(const char* s) {
+    const unsigned char* src = (const unsigned char*)(s ? s : "");
+    size_t len = strlen((const char*)src);
+    char* out = (char*)viyal_arena_alloc((len / 4) * 3 + 1);
+    size_t o = 0;
+    for (size_t i = 0; i + 3 < len; i += 4) {
+        uint32_t t = (viyal_b64_val(src[i]) << 18)
+                   | (viyal_b64_val(src[i + 1]) << 12)
+                   | (viyal_b64_val(src[i + 2]) << 6)
+                   | viyal_b64_val(src[i + 3]);
+        out[o++] = (char)((t >> 16) & 0xFF);
+        if (src[i + 2] != '=') out[o++] = (char)((t >> 8) & 0xFF);
+        if (src[i + 3] != '=') out[o++] = (char)(t & 0xFF);
+    }
+    out[o] = '\0';
+    return out;
+}
+
+int64_t viyal_encoding_fnv1a(const char* s) {
+    return (int64_t)viyal_hash_str(s ? s : "");
+}
+
+int64_t viyal_log_info(const char* s) { printf("[INFO] %s\n", s ? s : ""); return 0; }
+int64_t viyal_log_warn(const char* s) { printf("[WARN] %s\n", s ? s : ""); return 0; }
+int64_t viyal_log_error(const char* s) { printf("[ERROR] %s\n", s ? s : ""); return 0; }
+int64_t viyal_log_debug(const char* s) { printf("[DEBUG] %s\n", s ? s : ""); return 0; }
+
+typedef struct {
+    int64_t* data;
+    int64_t head;
+    int64_t tail;
+    int64_t cap;
+} ViyalChannel;
+
+int64_t viyal_channel_create(void) {
+    ViyalChannel* ch = (ViyalChannel*)viyal_arena_alloc(sizeof(ViyalChannel));
+    ch->cap = 16;
+    ch->head = 0;
+    ch->tail = 0;
+    ch->data = (int64_t*)calloc((size_t)ch->cap, sizeof(int64_t));
+    return (int64_t)(uintptr_t)ch;
+}
+
+int64_t viyal_channel_new(void) { return viyal_channel_create(); }
+
+int64_t viyal_channel_send(int64_t ptr, int64_t val) {
+    ViyalChannel* ch = (ViyalChannel*)(uintptr_t)ptr;
+    if (!ch) return 0;
+    if (ch->tail >= ch->cap) {
+        int64_t new_cap = ch->cap * 2;
+        int64_t* nd = (int64_t*)realloc(ch->data, sizeof(int64_t) * (size_t)new_cap);
+        if (!nd) exit(1);
+        ch->data = nd;
+        ch->cap = new_cap;
+    }
+    ch->data[ch->tail++] = val;
+    return 0;
+}
+
+int64_t viyal_channel_recv(int64_t ptr) {
+    ViyalChannel* ch = (ViyalChannel*)(uintptr_t)ptr;
+    if (!ch || ch->head >= ch->tail) return 0;
+    return ch->data[ch->head++];
+}
 "#;
 
 /// Compile a `MirProgram` to a standalone native executable file.

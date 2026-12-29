@@ -1,0 +1,26 @@
+int is_prime(int n) {
+    if (n < 2) {
+        return 0;
+    }
+    mut d = 2;
+    while (d * d <= n) {
+        if ((n / d) * d == n) {
+            return 0;
+        }
+        d = d + 1;
+    }
+    return 1;
+}
+
+void main() {
+    mut count = 0;
+    mut sum = 0;
+    for n in 2..100 {
+        if (is_prime(n) == 1) {
+            count = count + 1;
+            sum = sum + n;
+        }
+    }
+    print(count);
+    print(sum);
+}

@@ -1011,6 +1011,16 @@ impl<'a> Parser<'a> {
 
         if let Some(tok) = &self.current {
             match &tok.token {
+                Token::LParen => {
+                    self.advance();
+                    let inner = self.parse_expression()?;
+                    let rparen =
+                        self.consume(Token::RParen, "Expected ')' after expression")?;
+                    Ok(Spanned {
+                        node: inner.node,
+                        span: start..rparen.span.end,
+                    })
+                }
                 Token::StringLit(s) => {
                     let s_val = s.clone();
                     let span = tok.span.clone();
