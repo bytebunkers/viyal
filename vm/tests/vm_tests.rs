@@ -294,3 +294,32 @@ fn test_vm_max_heap_limit_triggers_clean_error() {
         other => panic!("Expected Heap limit exceeded error, got {:?}", other),
     }
 }
+
+#[test]
+fn test_vm_profiling_counters() {
+    let src = r#"
+        int step(int x) { return x + 1; }
+        void main() {
+            mut i = 0;
+            while (i < 5) {
+                i = step(i);
+            }
+            print(i);
+        }
+    "#;
+    let mut parser = parser::Parser::new(src);
+    let program = parser.parse_program().expect("Parse failed");
+    let mut tc = typechecker::TypeChecker::new();
+    tc.check_program(&program).expect("Typecheck failed");
+    let compiled = BytecodeCompiler::new().compile(&program).unwrap();
+    let mut vm = VM::new(compiled);
+    vm.set_profiling(true);
+    let mut output = String::new();
+    let res = vm.run(&mut output);
+    assert!(matches!(res, InterpretResult::Ok), "Run failed: {:?}", res);
+    assert_eq!(output, "5\n");
+    assert_eq!(vm.call_count("step"), 5);
+    assert!(vm.loop_back_edge_count() >= 5);
+    let report = vm.format_profile_report();
+    assert!(report.contains("step — 5 calls"));
+}

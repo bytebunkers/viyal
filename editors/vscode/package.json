@@ -1,0 +1,65 @@
+{
+  "name": "viyal-language",
+  "displayName": "Viyal Language Support",
+  "description": "Syntax highlighting, diagnostics, hover, go-to-definition, dot-member autocompletion, and formatting for the Viyal programming language.",
+  "version": "0.3.2",
+  "publisher": "bytebunkers",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters",
+    "Linters"
+  ],
+  "activationEvents": [
+    "onLanguage:viyal"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "viyal",
+        "aliases": [
+          "Viyal",
+          "viyal"
+        ],
+        "extensions": [
+          ".vyl",
+          ".viyal"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "viyal",
+        "scopeName": "source.viyal",
+        "path": "./syntaxes/viyal.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Viyal",
+      "properties": {
+        "viyal.serverPath": {
+          "type": "string",
+          "default": "viyal",
+          "description": "Path to the Viyal CLI binary used to launch `viyal lsp`."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}

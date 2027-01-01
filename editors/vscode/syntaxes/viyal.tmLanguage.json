@@ -1,0 +1,98 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Viyal",
+  "scopeName": "source.viyal",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#stdlib" },
+    { "include": "#functions" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.viyal",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.viyal",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.viyal",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.viyal",
+          "match": "\\\\."
+        },
+        {
+          "name": "meta.embedded.expression.viyal",
+          "begin": "\\$\\{",
+          "end": "\\}"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.viyal",
+          "match": "\\b[0-9]+\\.[0-9]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.viyal",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.viyal",
+          "match": "\\b(if|else|for|in|while|return|match|or|async|await)\\b"
+        },
+        {
+          "name": "keyword.other.viyal",
+          "match": "\\b(class|interface|extends|implements|var|mut|fn|new|this|super|type|import|from|as|export|pub)\\b"
+        },
+        {
+          "name": "constant.language.viyal",
+          "match": "\\b(true|false|null)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.viyal",
+          "match": "\\b(int|float|double|bool|string|void|Any|Future|Result|Option|Map)\\b"
+        },
+        {
+          "name": "entity.name.type.viyal",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "stdlib": {
+      "name": "support.module.viyal",
+      "match": "\\b(math|fs|os|time|http|json|path|process|str|channel|collections|encoding|log)\\b"
+    },
+    "functions": {
+      "name": "entity.name.function.viyal",
+      "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()"
+    },
+    "operators": {
+      "name": "keyword.operator.viyal",
+      "match": "(=>|->|\\.\\.|\\?\\.|\\?\\?|==|!=|<=|>=|&&|\\|\\||[+\\-*/=<>!?])"
+    }
+  }
+}

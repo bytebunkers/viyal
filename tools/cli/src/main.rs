@@ -22,7 +22,7 @@ fn print_usage() {
     println!("Viyal Language CLI");
     println!("Usage:");
     println!("  viyal new <name>         - Create a new Viyal project");
-    println!("  viyal run [--optimize|--jit|--max-heap <N>] [file.vyl] - Run a Viyal program or project");
+    println!("  viyal run [--optimize|--jit|--max-heap <N>|--profile] [file.vyl] - Run a Viyal program or project");
     println!("  viyal test [file.vyl]     - Run tests in a Viyal program or project");
     println!("  viyal debug <file.vyl>    - Debug a Viyal program");
     println!(
@@ -64,7 +64,13 @@ fn create_linker() -> ModuleLinker {
     linker
 }
 
-fn execute_file(file_path: &str, use_mir: bool, use_jit: bool, max_heap: Option<usize>) -> bool {
+fn execute_file(
+    file_path: &str,
+    use_mir: bool,
+    use_jit: bool,
+    max_heap: Option<usize>,
+    profile: bool,
+) -> bool {
     let source = fs::read_to_string(file_path).unwrap_or_default();
 
     let mut linker = create_linker();
@@ -131,12 +137,16 @@ fn execute_file(file_path: &str, use_mir: bool, use_jit: bool, max_heap: Option<
 
     let mut vm = VM::new(chunk);
     vm.set_max_heap(max_heap);
+    vm.set_profiling(profile);
     register_stdlib(&mut vm);
 
     let mut output = String::new();
     match vm.run(&mut output) {
         vm::vm::InterpretResult::Ok => {
             print!("{}", output);
+            if profile {
+                print!("{}", vm.format_profile_report());
+            }
             true
         }
         vm::vm::InterpretResult::CompileError => {
@@ -306,12 +316,15 @@ fn main() {
         "run" => {
             let mut watch_mode = false;
             let mut max_heap: Option<usize> = None;
+            let mut profile = false;
             let mut file_args = vec![];
             let mut i = 2;
             while i < args.len() {
                 let arg = &args[i];
                 if arg == "--watch" {
                     watch_mode = true;
+                } else if arg == "--profile" {
+                    profile = true;
                 } else if arg == "--optimize" || arg == "--jit" {
                     // handled below
                 } else if arg == "--max-heap" {
@@ -363,6 +376,7 @@ fn main() {
                 args.contains(&"--optimize".to_string()),
                 args.contains(&"--jit".to_string()),
                 max_heap,
+                profile,
             );
             if !success && !watch_mode {
                 process::exit(1);
@@ -397,7 +411,7 @@ fn main() {
                                 // Clear terminal for a fresh output
                                 print!("{esc}[2J{esc}[1;1H", esc = 27 as char);
                                 println!("Change detected, reloading...");
-                                execute_file(&file_path, false, false, max_heap);
+                                execute_file(&file_path, false, false, max_heap, profile);
                                 println!("Waiting for changes...");
                             }
                         }

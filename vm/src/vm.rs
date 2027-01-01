@@ -32,6 +32,9 @@ pub struct VM {
     gc: GcAllocator<GcObj>,
     gc_threshold: usize,
     max_heap: Option<usize>,
+    profile_enabled: bool,
+    call_counts: HashMap<String, u64>,
+    loop_back_edges: u64,
     natives: HashMap<String, NativeBinding>,
     breakpoints: HashSet<usize>,
     is_paused: bool,
@@ -55,6 +58,9 @@ impl VM {
             gc: GcAllocator::new(),
             gc_threshold: 1024,
             max_heap: None,
+            profile_enabled: false,
+            call_counts: HashMap::new(),
+            loop_back_edges: 0,
             natives: HashMap::new(),
             breakpoints: HashSet::new(),
             is_paused: false,
@@ -66,6 +72,35 @@ impl VM {
 
     pub fn set_max_heap(&mut self, limit: Option<usize>) {
         self.max_heap = limit;
+    }
+
+    pub fn set_profiling(&mut self, enabled: bool) {
+        self.profile_enabled = enabled;
+    }
+
+    pub fn call_count(&self, name: &str) -> u64 {
+        self.call_counts.get(name).copied().unwrap_or(0)
+    }
+
+    pub fn loop_back_edge_count(&self) -> u64 {
+        self.loop_back_edges
+    }
+
+    pub fn format_profile_report(&self) -> String {
+        let mut entries: Vec<(&String, &u64)> = self.call_counts.iter().collect();
+        entries.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+        let mut out = String::from("=== Viyal VM Profile ===\n");
+        out.push_str(&format!("Loop back-edges: {}\n", self.loop_back_edges));
+        out.push_str(&format!("Live GC objects: {}\n", self.gc.live_count()));
+        if entries.is_empty() {
+            out.push_str("Function calls: (none)\n");
+        } else {
+            out.push_str("Hot functions:\n");
+            for (name, count) in entries.into_iter().take(15) {
+                out.push_str(&format!("  {} — {} calls\n", name, count));
+            }
+        }
+        out
     }
 
     pub fn live_object_count(&self) -> usize {
@@ -407,6 +442,9 @@ impl VM {
                 }
                 OpCode::OpJump(offset) => {
                     let frame = self.frames.last_mut().unwrap();
+                    if self.profile_enabled && offset < frame.ip {
+                        self.loop_back_edges += 1;
+                    }
                     frame.ip = offset;
                 }
                 OpCode::OpJumpIfFalse(offset) => {
@@ -517,7 +555,15 @@ impl VM {
                     let frame = self.frames.last().unwrap();
                     let name_val = &frame.chunk.constants[name_idx];
                     if let Value::String(func_name) = name_val {
+                        let func_name_owned = if self.profile_enabled {
+                            Some(func_name.clone())
+                        } else {
+                            None
+                        };
                         if let Some(func_obj) = self.functions.get(func_name).map(|f| (f.arity, f.chunk.clone(), f.is_async)) {
+                            if let Some(name) = func_name_owned {
+                                *self.call_counts.entry(name).or_insert(0) += 1;
+                            }
                             let (arity, chunk, is_async) = func_obj;
                             if arg_count != arity {
                                 return InterpretResult::RuntimeError(format!(
