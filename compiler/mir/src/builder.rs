@@ -156,7 +156,7 @@ impl MirBuilder {
 
                 self.program.functions.insert(func.name.clone(), func);
             }
-            HirDecl::Import { .. } => {}
+            HirDecl::Import { .. } | HirDecl::VarDecl { .. } => {}
             HirDecl::Class {
                 name,
                 fields,

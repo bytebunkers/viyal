@@ -29,6 +29,13 @@ pub enum HirDecl {
         is_exported: bool,
     },
     Function(HirMethod, bool),
+    VarDecl {
+        is_final: bool,
+        type_annot: Option<Type>,
+        name: String,
+        initializer: Option<Spanned<HirExpr>>,
+        is_exported: bool,
+    },
     Import {
         path: String,
         items: Vec<(String, Option<String>)>,
@@ -267,8 +274,8 @@ impl HirLowerer {
 
         for decl in &program.declarations {
             match &decl.node {
-                Decl::TypeAlias { .. } | Decl::VarDecl { .. } => {
-                    // Type aliases expanded inline; top-level VarDecl handled at module scope
+                Decl::TypeAlias { .. } => {
+                    // Type aliases expanded inline in HIR
                 }
                 Decl::Class { type_params, .. } if !type_params.is_empty() => {
                     // Monomorphized on demand from concrete instantiations
@@ -355,7 +362,20 @@ impl HirLowerer {
         subst: &HashMap<String, Type>,
     ) -> Option<HirDecl> {
         match decl {
-            Decl::TypeAlias { .. } | Decl::VarDecl { .. } => None,
+            Decl::TypeAlias { .. } => None,
+            Decl::VarDecl {
+                is_final,
+                type_annot,
+                name,
+                initializer,
+                is_exported,
+            } => Some(HirDecl::VarDecl {
+                is_final: *is_final,
+                type_annot: type_annot.as_ref().map(|t| self.resolve_type(t, subst, span)),
+                name: name.clone(),
+                initializer: initializer.as_ref().map(|init| self.lower_expr(init, subst)),
+                is_exported: *is_exported,
+            }),
             Decl::Import { path, items } => Some(HirDecl::Import {
                 path: path.clone(),
                 items: items.clone(),

@@ -373,7 +373,7 @@ impl TypeChecker {
                     (None, Some(it)) => it,
                     (None, None) => Type::Named("Any".to_string(), Vec::new()),
                 };
-                self.env.define(name.clone(), var_ty, *is_final);
+                self.env.define(name.clone(), var_ty, !*is_final);
             }
             Decl::TypeAlias { .. } => {
                 // Already registered in check_program's pre-pass.

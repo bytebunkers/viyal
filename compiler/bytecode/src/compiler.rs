@@ -411,6 +411,19 @@ impl BytecodeCompiler {
                     OpCode::OpFunction(meth_name_idx, chunk_idx, method.params.len() as u8)
                 };
                 self.chunk.write(op, 1);
+            } else if let HirDecl::VarDecl {
+                name, initializer, ..
+            } = &decl.node
+            {
+                if let Some(init) = initializer {
+                    self.compile_hir_expr(init)?;
+                } else {
+                    let null_idx = self.chunk.add_constant(Value::Null);
+                    self.chunk.write(OpCode::OpConstant(null_idx), 1);
+                }
+                let name_idx = self.chunk.add_constant(Value::String(name.clone()));
+                self.chunk.write(OpCode::OpSetGlobal(name_idx), 1);
+                self.chunk.write(OpCode::OpPop, 1);
             }
         }
 

@@ -323,3 +323,27 @@ fn test_vm_profiling_counters() {
     let report = vm.format_profile_report();
     assert!(report.contains("step — 5 calls"));
 }
+
+#[test]
+fn test_vm_top_level_global_variables() {
+    let src = r#"
+        var TAX_RATE = 10;
+        mut counter = 1;
+        int add_tax(int x) { return x + TAX_RATE; }
+        void main() {
+            counter = counter + 4;
+            print(add_tax(100));
+            print(counter);
+        }
+    "#;
+    let mut parser = parser::Parser::new(src);
+    let program = parser.parse_program().expect("Parse failed");
+    let mut tc = typechecker::TypeChecker::new();
+    tc.check_program(&program).expect("Typecheck failed");
+    let compiled = BytecodeCompiler::new().compile(&program).unwrap();
+    let mut vm = VM::new(compiled);
+    let mut output = String::new();
+    let res = vm.run(&mut output);
+    assert!(matches!(res, InterpretResult::Ok), "Run failed: {:?}", res);
+    assert_eq!(output, "110\n5\n");
+}
