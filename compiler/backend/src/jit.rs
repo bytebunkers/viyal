@@ -8,7 +8,37 @@ use cranelift_native;
 
 use mir::ir::MirProgram;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+
+thread_local! {
+    static JIT_ARENA: RefCell<Vec<*mut c_char>> = const { RefCell::new(Vec::new()) };
+}
+
+fn jit_track_cstring(s: String) -> *mut c_char {
+    let ptr = CString::new(s).unwrap_or_else(|_| CString::new("").unwrap()).into_raw();
+    JIT_ARENA.with(|arena| arena.borrow_mut().push(ptr));
+    ptr
+}
+
+extern "C" fn viyal_arena_mark() -> i64 {
+    JIT_ARENA.with(|arena| arena.borrow().len() as i64)
+}
+
+extern "C" fn viyal_arena_reset(mark: i64) -> i64 {
+    let target = mark.max(0) as usize;
+    JIT_ARENA.with(|arena| {
+        let mut vec = arena.borrow_mut();
+        while vec.len() > target {
+            if let Some(ptr) = vec.pop() {
+                unsafe {
+                    drop(CString::from_raw(ptr));
+                }
+            }
+        }
+    });
+    0
+}
 use std::ffi::{CStr, CString, c_char};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -166,7 +196,7 @@ extern "C" fn viyal_json_stringify(map_ptr: i64) -> *mut c_char {
         }
     }
     out.push('}');
-    CString::new(out).unwrap().into_raw()
+    jit_track_cstring(out)
 }
 
 // ─── Collections, Encoding, Log, Channel ──────────────────────────────────────
@@ -244,7 +274,7 @@ extern "C" fn viyal_encoding_hex_encode(s: *const c_char) -> *mut c_char {
     for b in input.as_bytes() {
         out.push_str(&format!("{:02x}", b));
     }
-    CString::new(out).unwrap().into_raw()
+    jit_track_cstring(out)
 }
 
 extern "C" fn viyal_encoding_hex_decode(s: *const c_char) -> *mut c_char {
@@ -258,7 +288,7 @@ extern "C" fn viyal_encoding_hex_decode(s: *const c_char) -> *mut c_char {
         }
     }
     let decoded = String::from_utf8(bytes).unwrap_or_default();
-    CString::new(decoded).unwrap().into_raw()
+    jit_track_cstring(decoded)
 }
 
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -285,7 +315,7 @@ extern "C" fn viyal_encoding_base64_encode(s: *const c_char) -> *mut c_char {
             '='
         });
     }
-    CString::new(out).unwrap().into_raw()
+    jit_track_cstring(out)
 }
 
 extern "C" fn viyal_encoding_base64_decode(s: *const c_char) -> *mut c_char {
@@ -318,7 +348,7 @@ extern "C" fn viyal_encoding_base64_decode(s: *const c_char) -> *mut c_char {
         }
     }
     let decoded = String::from_utf8(out).unwrap_or_default();
-    CString::new(decoded).unwrap().into_raw()
+    jit_track_cstring(decoded)
 }
 
 extern "C" fn viyal_encoding_fnv1a(s: *const c_char) -> i64 {
@@ -404,6 +434,8 @@ pub fn execute_jit(program: &MirProgram) -> Result<i64, String> {
     builder.symbol("viyal_map_set_str", viyal_map_set_str as *const u8);
     builder.symbol("viyal_map_get", viyal_map_get as *const u8);
     builder.symbol("viyal_json_stringify", viyal_json_stringify as *const u8);
+    builder.symbol("viyal_arena_mark", viyal_arena_mark as *const u8);
+    builder.symbol("viyal_arena_reset", viyal_arena_reset as *const u8);
     builder.symbol("viyal_collections_range", viyal_collections_range as *const u8);
     builder.symbol("viyal_collections_reverse", viyal_collections_reverse as *const u8);
     builder.symbol("viyal_collections_unique", viyal_collections_unique as *const u8);

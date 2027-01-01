@@ -53,16 +53,18 @@ static void* viyal_arena_alloc(size_t size) {
     return node->data;
 }
 
-static ViyalAllocNode* viyal_arena_mark(void) {
-    return viyal_alloc_head;
+int64_t viyal_arena_mark(void) {
+    return (int64_t)(uintptr_t)viyal_alloc_head;
 }
 
-static void viyal_arena_reset(ViyalAllocNode* mark) {
+int64_t viyal_arena_reset(int64_t mark_ptr) {
+    ViyalAllocNode* mark = (ViyalAllocNode*)(uintptr_t)mark_ptr;
     while (viyal_alloc_head && viyal_alloc_head != mark) {
         ViyalAllocNode* next = viyal_alloc_head->next;
         free(viyal_alloc_head);
         viyal_alloc_head = next;
     }
+    return 0;
 }
 
 int64_t print(int64_t val) {

@@ -36,6 +36,60 @@ fn is_string_type(ty: &Type) -> bool {
     matches!(ty, Type::Named(n, _) if n == "String" || n == "string")
 }
 
+fn is_scalar_return(ty: &Option<Type>) -> bool {
+    match ty {
+        None => true,
+        Some(Type::Named(n, args)) if args.is_empty() => matches!(
+            n.as_str(),
+            "void" | "Void" | "int" | "Int" | "float" | "double" | "Float" | "Double" | "bool" | "Bool"
+        ),
+        _ => false,
+    }
+}
+
+fn can_reset_arena_on_return(mir_fn: &MirFunction) -> bool {
+    if !is_scalar_return(&mir_fn.return_type) {
+        return false;
+    }
+    let mut has_alloc = false;
+    for bb in &mir_fn.basic_blocks {
+        for stmt in &bb.statements {
+            let Statement::Assign(_, rvalue) = stmt;
+            match rvalue {
+                Rvalue::PropertyAssign(..)
+                | Rvalue::IndexAssign(..)
+                | Rvalue::Closure(..) => return false,
+                Rvalue::Call {
+                    func: Operand::Constant(Literal::String(name)),
+                    ..
+                } => {
+                    if name == "viyal_channel_send" {
+                        return false;
+                    }
+                    if matches!(
+                        name.as_str(),
+                        "viyal_str_concat"
+                            | "viyal_json_stringify"
+                            | "viyal_fs_readText"
+                            | "viyal_encoding_hexEncode"
+                            | "viyal_encoding_hexDecode"
+                            | "viyal_encoding_base64Encode"
+                            | "viyal_encoding_base64Decode"
+                            | "viyal_collections_range"
+                            | "viyal_collections_reverse"
+                            | "viyal_collections_unique"
+                            | "viyal_collections_keys"
+                    ) {
+                        has_alloc = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    has_alloc
+}
+
 // ─── FunctionTranslator ───────────────────────────────────────────────────────
 
 pub struct FunctionTranslator<'a> {
@@ -46,6 +100,7 @@ pub struct FunctionTranslator<'a> {
     data_refs: HashMap<String, cranelift_codegen::ir::GlobalValue>,
     pub mir_program: &'a MirProgram,
     pub unsupported_calls: Vec<String>,
+    arena_mark: Option<Value>,
 }
 
 impl<'a> FunctionTranslator<'a> {
@@ -63,6 +118,7 @@ impl<'a> FunctionTranslator<'a> {
             data_refs,
             mir_program,
             unsupported_calls: Vec::new(),
+            arena_mark: None,
         }
     }
 
@@ -121,6 +177,14 @@ impl<'a> FunctionTranslator<'a> {
             let val = self.builder.block_params(entry_block)[param_idx];
             if let Some(&(var, _)) = self.vars.get(&local.0) {
                 self.builder.def_var(var, val);
+            }
+        }
+
+        // Capture arena mark on entry for non-escaping allocating functions.
+        if can_reset_arena_on_return(mir_fn) {
+            if let Some(&mark_ref) = self.func_refs.get("viyal_arena_mark") {
+                let call = self.builder.ins().call(mark_ref, &[]);
+                self.arena_mark = Some(self.builder.inst_results(call)[0]);
             }
         }
 
@@ -682,6 +746,11 @@ impl<'a> FunctionTranslator<'a> {
     fn translate_terminator(&mut self, term: &Terminator, mir_fn: &MirFunction) {
         match term {
             Terminator::Return { value } => {
+                if let Some(mark_val) = self.arena_mark {
+                    if let Some(&reset_ref) = self.func_refs.get("viyal_arena_reset") {
+                        self.builder.ins().call(reset_ref, &[mark_val]);
+                    }
+                }
                 if let Some(expected_ret) = viyal_type_to_cl(&mir_fn.return_type) {
                     let raw = if let Some(operand) = value {
                         self.translate_operand(operand)
@@ -964,6 +1033,8 @@ pub fn compile_mir_program<M: Module>(
     declare_fn("viyal_channel_new", &[], types::I64);
     declare_fn("viyal_channel_send", &[types::I64, types::I64], types::I64);
     declare_fn("viyal_channel_recv", &[types::I64], types::I64);
+    declare_fn("viyal_arena_mark", &[], types::I64);
+    declare_fn("viyal_arena_reset", &[types::I64], types::I64);
 
     // Define read-only null-terminated string literals
     let mut data_ids: HashMap<String, DataId> = HashMap::new();
