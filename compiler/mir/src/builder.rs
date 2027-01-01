@@ -432,6 +432,9 @@ impl MirBuilder {
                                 | "collections"
                                 | "encoding"
                                 | "log"
+                                | "csv"
+                                | "url"
+                                | "crypto"
                         ) {
                             let mut arg_ops = Vec::new();
                             for arg in args {
@@ -463,7 +466,12 @@ impl MirBuilder {
                                 | ("encoding", "hexEncode")
                                 | ("encoding", "hexDecode")
                                 | ("encoding", "base64Encode")
-                                | ("encoding", "base64Decode") => {
+                                | ("encoding", "base64Decode")
+                                | ("csv", "stringifyRow")
+                                | ("url", "encode")
+                                | ("url", "decode")
+                                | ("crypto", "sha256")
+                                | ("crypto", "uuid") => {
                                     Type::Named("String".to_string(), Vec::new())
                                 }
                                 ("collections", "keys") => Type::Array(Box::new(Type::Named(

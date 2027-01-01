@@ -3,6 +3,8 @@ use vm::vm::VM;
 
 pub mod channel;
 pub mod collections;
+pub mod crypto;
+pub mod csv;
 pub mod encoding;
 pub mod fs;
 pub mod http;
@@ -15,6 +17,7 @@ pub mod path;
 pub mod process;
 pub mod str;
 pub mod time;
+pub mod url;
 
 pub fn register_stdlib(vm: &mut VM) {
     // Legacy global functions
@@ -217,5 +220,26 @@ pub fn register_stdlib(vm: &mut VM) {
             ("error", 1, log::error),
             ("debug", 1, log::debug),
         ],
+    );
+
+    // csv module
+    vm.register_module(
+        "csv",
+        vec![
+            ("parseLine", 1, csv::parse_line),
+            ("stringifyRow", 1, csv::stringify_row),
+        ],
+    );
+
+    // url module
+    vm.register_module(
+        "url",
+        vec![("encode", 1, url::encode), ("decode", 1, url::decode)],
+    );
+
+    // crypto module
+    vm.register_module(
+        "crypto",
+        vec![("sha256", 1, crypto::sha256), ("uuid", 0, crypto::uuid)],
     );
 }

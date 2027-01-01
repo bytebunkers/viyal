@@ -1,11 +1,11 @@
 [package]
 name = "optimizer"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2024"
 
 [dependencies]
-ast = { version = "0.3.2", path = "../ast" }
-mir = { version = "0.3.2", path = "../mir" }
+ast = { version = "0.3.3", path = "../ast" }
+mir = { version = "0.3.3", path = "../mir" }
 
 [dev-dependencies]
 parser = { path = "../parser" }

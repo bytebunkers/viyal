@@ -82,6 +82,21 @@ impl VM {
         self.call_counts.get(name).copied().unwrap_or(0)
     }
 
+    pub fn format_stack_trace(&self) -> String {
+        let mut out = String::new();
+        for (depth, frame) in self.frames.iter().rev().enumerate() {
+            let ip_idx = frame.ip.saturating_sub(1);
+            let line = frame.chunk.lines.get(ip_idx).copied().unwrap_or(1);
+            let kind = if frame.function_handle == 0 && depth + 1 == self.frames.len() {
+                "<main>"
+            } else {
+                "<frame>"
+            };
+            out.push_str(&format!("  at {} (line {}, ip {})\n", kind, line, ip_idx));
+        }
+        out
+    }
+
     pub fn loop_back_edge_count(&self) -> u64 {
         self.loop_back_edges
     }

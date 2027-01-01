@@ -11,7 +11,7 @@ Official Visual Studio Code extension for the **Viyal** programming language (`.
 - Format Document / Format on Save (`textDocument/formatting`)
 
 ## Requirements
-Install the Viyal CLI (v0.3.2+) so `viyal` is on your `PATH`, or configure `viyal.serverPath` in VS Code Settings:
+Install the Viyal CLI (v0.3.3+) so `viyal` is on your `PATH`, or configure `viyal.serverPath` in VS Code Settings:
 
 ```powershell
 # Windows (PowerShell)

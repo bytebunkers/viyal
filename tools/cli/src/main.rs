@@ -156,6 +156,10 @@ fn execute_file(
         vm::vm::InterpretResult::RuntimeError(msg) => {
             print!("{}", output); // Flush output before crash
             eprintln!("Runtime Error: {}", msg);
+            let trace = vm.format_stack_trace();
+            if !trace.is_empty() {
+                eprint!("{}", trace);
+            }
             false
         }
         vm::vm::InterpretResult::Breakpoint => true,

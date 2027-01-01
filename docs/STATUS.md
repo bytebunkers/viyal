@@ -1,6 +1,6 @@
 # Viyal Language Status
 
-## Current Progress (v0.3.2 — December 2026)
+## Current Progress (v0.3.3 — December 2026)
 Viyal's compiler pipeline, bytecode VM, native Cranelift JIT/AOT backend, async/concurrency runtime, standard library, and developer tooling are implemented and verified by the workspace test suite.
 
 **Completed Features:**

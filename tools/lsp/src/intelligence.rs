@@ -84,7 +84,7 @@ pub fn provide_hover(text: &str, pos: Position) -> Option<Hover> {
         info = Some(format!("```viyal\ntype {} = {};\n```", word, ty));
     } else if [
         "math", "fs", "os", "time", "http", "json", "path", "process", "str", "channel",
-        "collections", "encoding", "log",
+        "collections", "encoding", "log", "csv", "url", "crypto",
     ]
     .contains(&word.as_str())
     {
@@ -217,6 +217,18 @@ fn stdlib_member_completions(module: &str) -> Option<Vec<CompletionItem>> {
             ("error", CompletionItemKind::FUNCTION),
             ("debug", CompletionItemKind::FUNCTION),
         ],
+        "csv" => &[
+            ("parseLine", CompletionItemKind::FUNCTION),
+            ("stringifyRow", CompletionItemKind::FUNCTION),
+        ],
+        "url" => &[
+            ("encode", CompletionItemKind::FUNCTION),
+            ("decode", CompletionItemKind::FUNCTION),
+        ],
+        "crypto" => &[
+            ("sha256", CompletionItemKind::FUNCTION),
+            ("uuid", CompletionItemKind::FUNCTION),
+        ],
         _ => return None,
     };
     Some(
@@ -292,7 +304,7 @@ pub fn provide_completion(text: &str, pos: Position) -> Vec<CompletionItem> {
 
     for module in [
         "math", "fs", "os", "time", "http", "json", "path", "process", "str", "channel",
-        "collections", "encoding", "log", "print", "assert", "assertEq", "error",
+        "collections", "encoding", "log", "csv", "url", "crypto", "print", "assert", "assertEq", "error",
     ] {
         items.push(CompletionItem {
             label: module.to_string(),

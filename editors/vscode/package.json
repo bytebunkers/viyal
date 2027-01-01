@@ -2,7 +2,7 @@
   "name": "viyal-language",
   "displayName": "Viyal Language Support",
   "description": "Syntax highlighting, diagnostics, hover, go-to-definition, dot-member autocompletion, and formatting for the Viyal programming language.",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "publisher": "bytebunkers",
   "license": "MIT",
   "engines": {

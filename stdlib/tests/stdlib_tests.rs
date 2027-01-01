@@ -105,3 +105,41 @@ fn test_collections_encoding_and_log_modules() {
     assert!(matches!(res, InterpretResult::Ok), "VM error: {:?}", res);
     assert_eq!(output, "3\ntrue\na\ntrue\n6869\nhi\nviyal\ntrue\n");
 }
+
+#[test]
+fn test_csv_url_and_crypto_modules() {
+    let src = r#"
+        void main() {
+            var csv_line = csv.stringifyRow(["ada", "42", "hello, world"]);
+            print(csv_line);
+            var row = csv.parseLine(csv_line);
+            print(row[0]);
+            print(row[2]);
+
+            var enc = url.encode("hi viyal!");
+            print(enc);
+            print(url.decode(enc));
+
+            print(crypto.sha256("abc"));
+            var id = crypto.uuid();
+            print(str.len(id));
+        }
+    "#;
+    let mut parser = parser::Parser::new(src);
+    let program = parser.parse_program().expect("Parse failed");
+    let mut tc = typechecker::TypeChecker::new();
+    tc.check_program(&program).expect("Typecheck failed");
+    let compiled = bytecode::compiler::BytecodeCompiler::new()
+        .compile(&program)
+        .unwrap();
+    let mut vm = VM::new(compiled);
+    register_stdlib(&mut vm);
+
+    let mut output = String::new();
+    let res = vm.run(&mut output);
+    assert!(matches!(res, InterpretResult::Ok), "VM error: {:?}", res);
+    assert_eq!(
+        output,
+        "ada,42,\"hello, world\"\nada\nhello, world\nhi%20viyal%21\nhi viyal!\nba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n36\n"
+    );
+}

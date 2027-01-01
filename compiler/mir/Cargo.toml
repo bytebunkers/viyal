@@ -1,11 +1,11 @@
 [package]
 name = "mir"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2024"
 
 [dependencies]
-ast = { version = "0.3.2", path = "../ast" }
-hir = { version = "0.3.2", path = "../hir" }
+ast = { version = "0.3.3", path = "../ast" }
+hir = { version = "0.3.3", path = "../hir" }
 
 [dev-dependencies]
 parser = { path = "../parser" }
