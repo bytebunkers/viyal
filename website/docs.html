@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Documentation &amp; Language Guide (v0.3.3) — Viyal Programming Language</title>
-  <meta name="description" content="Official Viyal v0.3.3 documentation: installation, variables, null safety, functions &amp; closures, classes &amp; generics, async/await, packages, LSP, and CLI reference.">
-  <meta name="keywords" content="Viyal docs, Viyal tutorial, Viyal syntax, Cranelift JIT, Native AOT, null safety, closures, generics, LSP, package manager">
+  <title>Complete Documentation &amp; Stdlib Reference (v0.3.3) — Viyal</title>
+  <meta name="description" content="Complete Viyal v0.3.3 language reference with examples for every keyword, control-flow construct, operator, CLI flag, and all 22 standard library modules.">
+  <meta name="keywords" content="Viyal docs, Viyal reference, Viyal keywords, Viyal stdlib, Cranelift JIT, Native AOT, null safety, closures, generics, async channels, LSP">
   <meta name="author" content="ByteBunkers">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="theme-color" content="#080a0f">
@@ -18,47 +18,32 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Viyal Programming Language">
   <meta property="og:url" content="https://viyal.bytebunkers.com/docs.html">
-  <meta property="og:title" content="Viyal v0.3.3 Documentation &amp; Language Reference">
-  <meta property="og:description" content="Learn Viyal syntax, null safety, lexical closures, generics, async/await channels, Bytecode VM, Cranelift JIT, and Native AOT compilation.">
+  <meta property="og:title" content="Viyal v0.3.3 Complete Documentation &amp; Stdlib Reference">
+  <meta property="og:description" content="Examples for every keyword, flow syntax, operator, execution mode, CLI option, and all 22 standard library modules in Viyal v0.3.3.">
   <meta property="og:image" content="https://viyal.bytebunkers.com/og-image.svg">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Viyal v0.3.3 Documentation &amp; Language Reference">
-  <meta name="twitter:description" content="Complete guide to Viyal v0.3.3 syntax, type system, Cranelift JIT/AOT backends, package manager, and CLI.">
+  <meta name="twitter:title" content="Viyal v0.3.3 Complete Documentation &amp; Stdlib Reference">
+  <meta name="twitter:description" content="Examples for every keyword, control-flow form, CLI flag, and all 22 stdlib modules in Viyal v0.3.3.">
   <meta name="twitter:image" content="https://viyal.bytebunkers.com/og-image.svg">
 
-  <!-- Structured Data (JSON-LD) -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "TechArticle",
-        "headline": "Viyal v0.3.3 Documentation &amp; Language Reference",
-        "description": "Official language guide, standard features, execution modes, and CLI documentation for Viyal v0.3.3.",
+        "headline": "Viyal v0.3.3 Complete Documentation & Stdlib Reference",
+        "description": "Exhaustive reference with examples for every keyword, control-flow construct, operator, CLI flag, and 22 standard library modules.",
         "url": "https://viyal.bytebunkers.com/docs.html",
-        "author": {
-          "@type": "Organization",
-          "name": "ByteBunkers"
-        },
-        "proficiencyLevel": "Beginner to Advanced"
+        "author": { "@type": "Organization", "name": "ByteBunkers" }
       },
       {
         "@type": "BreadcrumbList",
         "itemListElement": [
-          {
-            "@type": "ListItem",
-            "position": 1,
-            "name": "Home",
-            "item": "https://viyal.bytebunkers.com/"
-          },
-          {
-            "@type": "ListItem",
-            "position": 2,
-            "name": "Documentation",
-            "item": "https://viyal.bytebunkers.com/docs.html"
-          }
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://viyal.bytebunkers.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://viyal.bytebunkers.com/docs.html" }
         ]
       }
     ]
@@ -98,22 +83,26 @@
 
   <div class="docs-layout">
     <aside class="docs-sidebar" aria-label="Documentation navigation">
-      <input type="search" id="searchInput" class="docs-search" placeholder="Filter topics..." aria-label="Filter documentation topics">
-      <h4>Language Guide (<span class="github-version">v0.3.3</span>)</h4>
+      <input type="search" id="searchInput" class="docs-search" placeholder="Filter topics &amp; modules..." aria-label="Filter documentation topics">
+      <h4>Reference (<span class="github-version">v0.3.3</span>)</h4>
       <ul id="sidebarMenu">
-        <li><a href="#intro" class="active">1. Introduction</a></li>
-        <li><a href="#install">2. Installation</a></li>
-        <li><a href="#variables">3. Variables &amp; Mutability</a></li>
-        <li><a href="#null-safety">4. Null Safety</a></li>
-        <li><a href="#types">5. Primitive &amp; Compound Types</a></li>
-        <li><a href="#functions">6. Functions &amp; Closures</a></li>
-        <li><a href="#control">7. Control Flow &amp; Match</a></li>
-        <li><a href="#oop">8. Classes, Interfaces &amp; Generics</a></li>
+        <li><a href="#install" class="active">1. Installation</a></li>
+        <li><a href="#keywords">2. Keywords &amp; Modifiers</a></li>
+        <li><a href="#variables">3. Variables &amp; Globals</a></li>
+        <li><a href="#types">4. Types &amp; Operators</a></li>
+        <li><a href="#flow">5. Control Flow &amp; Match</a></li>
+        <li><a href="#null-safety">6. Null Safety &amp; Errors</a></li>
+        <li><a href="#functions">7. Functions, Closures &amp; HOFs</a></li>
+        <li><a href="#oop">8. Classes, Inheritance &amp; Generics</a></li>
         <li><a href="#async">9. Async / Await &amp; Channels</a></li>
         <li><a href="#modules">10. Modules &amp; Packages</a></li>
-        <li><a href="#backends">11. Execution Backends</a></li>
-        <li><a href="#cli">12. CLI &amp; Tooling Reference</a></li>
-        <li><a href="#stdlib">13. Standard Built-ins</a></li>
+        <li><a href="#builtins">11. Global Built-ins</a></li>
+        <li><a href="#stdlib-core">12. Stdlib: Core (math, str, fs, os, time)</a></li>
+        <li><a href="#stdlib-net">13. Stdlib: Net &amp; Data (http, json, csv, url, ini)</a></li>
+        <li><a href="#stdlib-sys">14. Stdlib: System &amp; Concurrency</a></li>
+        <li><a href="#stdlib-util">15. Stdlib: Collections, Encoding &amp; Crypto</a></li>
+        <li><a href="#stdlib-extra">16. Stdlib: Bits, Text, Stats, Validate, Bytes</a></li>
+        <li><a href="#cli">17. CLI, Profiling &amp; LSP Reference</a></li>
       </ul>
     </aside>
 
@@ -121,197 +110,369 @@
       <nav class="docs-breadcrumb" aria-label="Breadcrumb">
         <a href="/">Home</a>
         <span aria-hidden="true">/</span>
-        <span>Documentation (<span class="github-version">v0.3.3</span>)</span>
+        <span>Complete Reference (<span class="github-version">v0.3.3</span>)</span>
       </nav>
 
-      <h1>Viyal Language Documentation</h1>
-      <p class="docs-lead">Complete reference for Viyal syntax, compile-time null safety, lexical closures, generics, async channels, SSA-MIR optimizations, and CLI execution modes.</p>
-
-      <section id="intro">
-        <h2>1. Introduction</h2>
-        <p>Viyal is a statically typed, compiled programming language implemented in Rust. Its architecture unifies fast developer iteration with native runtime performance by lowering code through semantic verification and an SSA-based Mid-level Intermediate Representation (MIR).</p>
-        <div class="callout">
-          <strong>v0.3.3 Highlights:</strong> Stack Bytecode VM with Mark-Sweep GC, Cranelift JIT execution (<code>--jit</code>), standalone Native AOT executables, sound null safety (<code>T?</code>), lexical closures, generics, <code>async</code>/<code>await</code>, and built-in LSP support.
-        </div>
-      </section>
+      <h1>Viyal Language &amp; Stdlib Reference</h1>
+      <p class="docs-lead">Examples for every keyword, control-flow construct, operator, execution mode, CLI option, and all <strong>22 standard library modules</strong> in Viyal <span class="github-version">v0.3.3</span>.</p>
 
       <section id="install">
-        <h2>2. Installation</h2>
+        <h2>1. Installation</h2>
         <p><strong>One-line installer (recommended):</strong></p>
 <pre><code class="language-bash"># Windows (PowerShell)
 irm https://solitary-flower-2058.ap-raja1234.workers.dev/install.ps1 | iex
 
 # Linux / macOS
 curl -fsSL https://solitary-flower-2058.ap-raja1234.workers.dev/install.sh | sh</code></pre>
-        <p>Or download a release archive from <a href="https://github.com/bytebunkers/viyal/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> or build from source with Cargo:</p>
+        <p>Or build from source with Cargo:</p>
 <pre><code class="language-bash">git clone https://github.com/bytebunkers/viyal.git
 cd viyal
 cargo build --release
 ./target/release/viyal --version</code></pre>
-        <p>Initialize a new project or run a standalone <code>.vyl</code> file immediately:</p>
-<pre><code class="language-bash">viyal new my_app
-cd my_app
-viyal run main.vyl</code></pre>
+        <p>Check out the VS Code extension in <code>editors/vscode/</code> for syntax highlighting, hover, go-to-definition, dot-member autocompletion, diagnostics, and Format-on-Save.</p>
       </section>
 
-      <section id="variables">
-        <h2>3. Variables &amp; Mutability</h2>
-        <p>Variables declared with <code>var</code> are immutable by default. Add the <code>mut</code> modifier to allow reassignment. Types can be inferred automatically or annotated explicitly.</p>
-<pre><code class="language-c">fn main() {
-    var name = "Viyal";       // immutable string
-    var int year = 2026;      // explicit immutable int
+      <section id="keywords">
+        <h2>2. Keywords &amp; Modifiers</h2>
+        <p>Every reserved keyword in Viyal with its role and quick example:</p>
+        <ul>
+          <li><code>var</code> — immutable variable declaration (local or top-level global)</li>
+          <li><code>mut</code> — mutable variable declaration (allows reassignment and element/index mutation)</li>
+          <li><code>class</code> — defines a class with optional primary constructor <code>class Name(T field)</code></li>
+          <li><code>interface</code> — defines a method contract implemented by classes</li>
+          <li><code>extends</code> — single class inheritance</li>
+          <li><code>implements</code> — implements one or more interfaces</li>
+          <li><code>type</code> — creates a type alias (<code>type UserId = int;</code>)</li>
+          <li><code>fn</code> — anonymous lambda (<code>fn(int x) =&gt; x * 2</code>) and function type (<code>fn(int) -&gt; int</code>)</li>
+          <li><code>async</code> / <code>await</code> — declares an async function returning <code>Future&lt;T&gt;</code> and awaits it</li>
+          <li><code>return</code> — exits a function/method/match-block arm with an optional value</li>
+          <li><code>if</code> / <code>else</code> — conditional branching</li>
+          <li><code>for</code> / <code>in</code> — range loops (<code>0..n</code>) and collection/string iteration</li>
+          <li><code>while</code> — condition-controlled loop</li>
+          <li><code>match</code> — pattern matching expression supporting single expressions and <code>{ ... }</code> block arms</li>
+          <li><code>or</code> — fallback block for nullable/error unwrapping (<code>expr or { return 0; }</code>)</li>
+          <li><code>new</code> — constructs a class instance (<code>new Account("Ada", 500)</code>)</li>
+          <li><code>this</code> / <code>super</code> — current instance reference (captured automatically inside closures) / parent class</li>
+          <li><code>true</code> / <code>false</code> / <code>null</code> — boolean and null literals</li>
+          <li><code>import</code> / <code>from</code> / <code>as</code> / <code>export</code> / <code>pub</code> — module imports, aliases, and exports</li>
+        </ul>
+<pre><code class="language-c">import { helper as h } from "./utils.vyl";
+export type Score = int;
+var APP_NAME = "Viyal";
+mut count = 0;
 
-    var mut counter = 0;      // mutable int
-    counter += 1;
-    counter = 42;
+interface Printable {
+    void show();
+}
 
-    print("${name} ${year}: counter = ${counter}");
+class Base(int id) {}
+
+class User(int id, string name) extends Base implements Printable {
+    void show() { print(this.name); }
+}
+
+async int doubleLater(int x) { return x * 2; }
+
+void main() {
+    var u = new User(1, APP_NAME);
+    u.show();
+    count = await doubleLater(21);
+    print(count);
 }</code></pre>
       </section>
 
-      <section id="null-safety">
-        <h2>4. Null Safety</h2>
-        <p>All types in Viyal are non-nullable by default. To permit <code>null</code>, suffix a type with <code>?</code>. The semantic checker blocks unsafe operations on nullable values until you handle absence explicitly.</p>
-<pre><code class="language-c">fn greet(string? user) {
-    // Provide a fallback using the `or` handler
-    var name = user or { "Guest" };
-    print("Welcome, ${name}");
+      <section id="variables">
+        <h2>3. Variables &amp; Top-Level Globals</h2>
+        <p>Variables are immutable with <code>var</code> by default. Use <code>mut</code> when reassignment or array/map index mutation is required. Top-level globals are initialized before <code>main()</code> runs.</p>
+<pre><code class="language-c">var TAX_PERCENT = 10;     // immutable global
+mut total_orders = 0;     // mutable global
+
+int withTax(int amount) {
+    return amount + (amount * TAX_PERCENT) / 100;
 }
 
-fn main() {
-    var string? optionalTitle = null;
-    greet(optionalTitle);
-    greet("Ada");
+void main() {
+    var name: string = "Ada";   // explicit annotation
+    mut counter = 0;            // inferred mutable int
+    counter = counter + 1;
+    total_orders = total_orders + counter;
+    print(name);
+    print(withTax(200));
+    print(total_orders);
 }</code></pre>
       </section>
 
       <section id="types">
-        <h2>5. Primitive &amp; Compound Types</h2>
+        <h2>4. Types &amp; Operators</h2>
         <ul>
-          <li><code>int</code> &mdash; 64-bit signed integer (<code>42</code>, <code>-7</code>)</li>
-          <li><code>float</code> &mdash; 64-bit IEEE-754 floating-point number (<code>3.14</code>)</li>
-          <li><code>bool</code> &mdash; boolean value (<code>true</code> or <code>false</code>)</li>
-          <li><code>string</code> &mdash; UTF-8 string with interpolation (<code>"Score: ${x}"</code>)</li>
-          <li>Arrays &amp; Maps &mdash; dynamic collections (<code>[1, 2, 3]</code>)</li>
+          <li><strong>Primitives:</strong> <code>int</code>, <code>float</code> / <code>double</code>, <code>bool</code>, <code>string</code> / <code>String</code>, <code>void</code>, <code>Any</code></li>
+          <li><strong>Compound:</strong> <code>T[]</code> (array), <code>Map&lt;K, V&gt;</code>, <code>fn(A, B) -&gt; R</code> (function type)</li>
+          <li><strong>Safety &amp; Async:</strong> <code>T?</code> (nullable / <code>Option&lt;T&gt;</code>), <code>T!</code> (<code>Result&lt;T&gt;</code>), <code>Future&lt;T&gt;</code></li>
+          <li><strong>Operators:</strong> arithmetic (<code>+ - * /</code>), comparison (<code>== != &lt; &gt; &lt;= &gt;=</code>), logical (<code>&amp;&amp; || !</code>), grouping (<code>(a + b) / 2</code>), range (<code>a..b</code>), null-safety (<code>?. ?? ? or</code>)</li>
         </ul>
-      </section>
-
-      <section id="functions">
-        <h2>6. Functions &amp; Closures</h2>
-        <p>Declare named functions with <code>fn</code>. Viyal also supports concise expression bodies (<code>=&gt;</code>) and first-class lexical closures that capture variables from enclosing scopes.</p>
-<pre><code class="language-c">fn square(int x) =&gt; x * x;
-
-fn makeAdder(int base) {
-    return fn(int delta) =&gt; base + delta;
-}
-
-fn main() {
-    var addTen = makeAdder(10);
-    print("square(5) = ${square(5)}");
-    print("addTen(7) = ${addTen(7)}");
+<pre><code class="language-c">void main() {
+    var arr: int[] = [10, 20, 30];
+    mut scores = {"ada": 98, "bob": 85};
+    scores["bob"] = 90;
+    var avg = (arr[0] + arr[2]) / 2;
+    var ok = avg == 20 &amp;&amp; !(false || false);
+    print(avg);
+    print(ok);
 }</code></pre>
       </section>
 
-      <section id="control">
-        <h2>7. Control Flow &amp; Match</h2>
-        <p>Viyal offers <code>if</code>/<code>else</code>, range-based <code>for i in start..end</code> loops, collection iteration <code>for x in list</code>, <code>while</code> loops, and expression-oriented <code>match</code>.</p>
-<pre><code class="language-c">fn labelCode(int code) =&gt; match code {
-    200 =&gt; "Success",
-    404 =&gt; "Missing",
-    _ =&gt; "Unknown"
-};
+      <section id="flow">
+        <h2>5. Control Flow &amp; Match</h2>
+        <p>Covers <code>if</code>/<code>else</code>, <code>while</code>, range <code>for i in start..end</code>, iterable <code>for item in list</code>, expression <code>match</code>, and multi-statement <code>match</code> block arms (including <code>this</code> access inside class methods).</p>
+<pre><code class="language-c">int classify(int code) {
+    return match code {
+        200 =&gt; 1,
+        404 =&gt; {
+            var penalty = 2;
+            return 0 - penalty;
+        },
+        _ =&gt; 0,
+    };
+}
 
-fn main() {
+void main() {
+    if (classify(200) == 1) {
+        print("ok");
+    } else {
+        print("fail");
+    }
+
     for i in 0..3 {
-        print("Step ${i}: ${labelCode(200)}");
+        print(i);
     }
 
-    var mut n = 2;
-    while n &gt; 0 {
-        n -= 1;
+    for ch in "hey" {
+        print(ch);
     }
+
+    mut n = 2;
+    while (n &gt; 0) {
+        n = n - 1;
+    }
+    print(n);
+}</code></pre>
+      </section>
+
+      <section id="null-safety">
+        <h2>6. Null Safety &amp; Error Handling</h2>
+        <p>Types are non-nullable by default. Mark optionals with <code>T?</code> and fallible results with <code>T!</code>. Handle missing/error values with <code>?.</code>, <code>??</code>, <code>?</code>, or <code>or { ... }</code>. The type checker enforces that <code>or</code> blocks either exit (<code>return</code> / <code>error()</code>) or yield a compatible value.</p>
+<pre><code class="language-c">int? positiveOnly(int x) {
+    if (x &gt; 0) {
+        return x;
+    }
+    return null;
+}
+
+void main() {
+    var val = positiveOnly(-5) or {
+        print("fallback triggered");
+        return;
+    };
+    print(val);
+}</code></pre>
+      </section>
+
+      <section id="functions">
+        <h2>7. Functions, Closures &amp; Higher-Order Functions</h2>
+        <p>Supports named typed functions, anonymous lambdas (<code>fn(int x) =&gt; ...</code>), lexical variable capture (including <code>this</code>), and first-class function type parameters (<code>fn(int) -&gt; int</code>).</p>
+<pre><code class="language-c">int apply(int x, fn(int) -&gt; int transform) {
+    return transform(x);
+}
+
+void main() {
+    var factor = 3;
+    var scale = fn(int n) =&gt; n * factor;
+    print(scale(7));           // 21
+    print(apply(10, scale));   // 30
 }</code></pre>
       </section>
 
       <section id="oop">
-        <h2>8. Classes, Interfaces &amp; Generics</h2>
-        <p>Define custom types with <code>class</code>, single inheritance via <code>extends</code>, behavioral contracts via <code>interface</code> / <code>implements</code>, and parameterized generics like <code>Box&lt;T&gt;</code>.</p>
+        <h2>8. Classes, Inheritance, Interfaces &amp; Generics</h2>
+        <p>Supports primary constructors (<code>class Account(string owner, int balance)</code>), single inheritance via <code>extends</code>, contracts via <code>interface</code>/<code>implements</code>, and generic type parameters like <code>Box&lt;T&gt;</code>.</p>
 <pre><code class="language-c">interface Describable {
-    fn describe();
+    void describe();
 }
 
-class Entity implements Describable {
-    string label;
-    fn init(string label) { this.label = label; }
-    fn describe() { print("Entity: ${this.label}"); }
+class Account(string owner, int balance) implements Describable {
+    void describe() { print(this.owner); }
+    int deposit(int amount) {
+        this.balance = this.balance + amount;
+        return this.balance;
+    }
 }
 
-class Box&lt;T&gt; {
-    T value;
-    fn init(T value) { this.value = value; }
-}
+class Box&lt;T&gt;(T value) {}
 
-fn main() {
-    var e = Entity("Core");
-    e.describe();
-    var boxed = Box&lt;int&gt;(99);
+void main() {
+    var acct = new Account("Ada", 500);
+    acct.describe();
+    print(acct.deposit(250));
+    var b = new Box&lt;int&gt;(42);
+    print(b.value);
 }</code></pre>
       </section>
 
       <section id="async">
         <h2>9. Async / Await &amp; Channels</h2>
-        <p>Asynchronous functions declared with <code>async fn</code> coordinate cleanly with <code>await</code> and typed message passing over <code>channel()</code>.</p>
-<pre><code class="language-c">async fn computeTask(int x) {
-    return x * 10;
+        <p><code>async</code> functions return a <code>Future&lt;T&gt;</code> awaited with <code>await</code>. Pass messages across stages using <code>channel</code>.</p>
+<pre><code class="language-c">async int squareAsync(int x) {
+    return x * x;
 }
 
-fn main() {
-    var ch = channel();
-    var result = await computeTask(5);
-    ch.send(result);
-    print("Channel value: ${ch.recv()}");
+void main() {
+    var ch = channel.create();
+    var a = await squareAsync(5);
+    var b = await squareAsync(6);
+    channel.send(ch, a);
+    channel.send(ch, b);
+    print(channel.recv(ch));   // 25
+    print(channel.recv(ch));   // 36
 }</code></pre>
       </section>
 
       <section id="modules">
-        <h2>10. Modules &amp; Packages</h2>
-        <p>Export symbols with <code>pub</code>, import local or external packages via <code>import</code>, and manage project dependencies deterministically using <code>viyal.lock</code>.</p>
-<pre><code class="language-bash">viyal add http_utils
+        <h2>10. Modules &amp; Package Manager</h2>
+<pre><code class="language-c">// math_utils.vyl
+export int triple(int x) { return x * 3; }
+
+// main.vyl
+import { triple as t } from "./math_utils.vyl";
+void main() { print(t(7)); }</code></pre>
+<pre><code class="language-bash">viyal new my_app
+viyal add my_lib ../my_lib
 viyal install</code></pre>
-<pre><code class="language-c">pub fn version() =&gt; "0.3.3";</code></pre>
       </section>
 
-      <section id="backends">
-        <h2>11. Execution Backends</h2>
+      <section id="builtins">
+        <h2>11. Global Built-ins</h2>
         <ul>
-          <li><strong>Bytecode VM (default):</strong> Compiles AST/MIR into stack bytecode executed with Mark-Sweep GC.</li>
-          <li><strong>Cranelift JIT (<code>--jit</code>):</strong> Translates SSA MIR to machine instructions in memory at runtime for fast numeric and loop throughput.</li>
-          <li><strong>Native AOT (<code>viyal build --release</code>):</strong> Produces standalone machine executables with zero external runtime requirement.</li>
+          <li><code>print(value)</code> — prints any value followed by newline</li>
+          <li><code>readLine()</code> — reads a line from stdin</li>
+          <li><code>assert(cond)</code> — fails test/execution if <code>cond</code> is false</li>
+          <li><code>assertEq(a, b)</code> — asserts equality in <code>viyal test</code></li>
+          <li><code>error(message)</code> — raises a runtime error</li>
+          <li>Legacy aliases: <code>Math_abs</code>, <code>Math_sqrt</code>, <code>Math_pow</code></li>
         </ul>
+<pre><code class="language-c">void main() {
+    assert(1 + 1 == 2);
+    assertEq(10, 5 * 2);
+    print("assertions passed");
+}</code></pre>
+      </section>
+
+      <section id="stdlib-core">
+        <h2>12. Stdlib: Core (<code>math</code>, <code>str</code>, <code>fs</code>, <code>os</code>, <code>time</code>)</h2>
+        <h3><code>math</code> (18)</h3>
+        <p><code>abs(x)</code>, <code>sqrt(x)</code>, <code>pow(a, b)</code>, <code>floor(x)</code>, <code>ceil(x)</code>, <code>round(x)</code>, <code>min(a, b)</code>, <code>max(a, b)</code>, <code>clamp(x, lo, hi)</code>, <code>log(x)</code>, <code>log2(x)</code>, <code>log10(x)</code>, <code>sin(x)</code>, <code>cos(x)</code>, <code>tan(x)</code>, <code>PI()</code>, <code>E()</code>, <code>random()</code>.</p>
+<pre><code class="language-c">print(math.abs(-42));
+print(math.clamp(150, 0, 100));
+print(math.sqrt(16.0));</code></pre>
+        <h3><code>str</code> (18)</h3>
+        <p><code>len(s)</code>, <code>trim(s)</code>, <code>trimLeft(s)</code>, <code>trimRight(s)</code>, <code>toUpper(s)</code>, <code>toLower(s)</code>, <code>split(s, sep)</code>, <code>join(arr, sep)</code>, <code>contains(s, sub)</code>, <code>startsWith(s, p)</code>, <code>endsWith(s, sfx)</code>, <code>replace(s, from, to)</code>, <code>repeat(s, n)</code>, <code>indexOf(s, sub)</code>, <code>slice(s, start, end)</code>, <code>parseInt(s)</code>, <code>parseFloat(s)</code>, <code>chars(s)</code>.</p>
+<pre><code class="language-c">print(str.toUpper(str.trim("  viyal  ")));
+print(str.len("hello"));
+print(str.contains("viyal language", "lang"));</code></pre>
+        <h3><code>fs</code> (14)</h3>
+        <p><code>readText(path)</code>, <code>writeText(path, content)</code>, <code>append(path, content)</code>, <code>copy(src, dst)</code>, <code>delete(path)</code>, <code>rename(old, new)</code>, <code>mkdir(path)</code>, <code>mkdirAll(path)</code>, <code>exists(path)</code>, <code>isFile(path)</code>, <code>isDir(path)</code>, <code>readLines(path)</code>, <code>listDir(path)</code>, <code>stat(path)</code>.</p>
+<pre><code class="language-c">fs.writeText("note.txt", "hello");
+if (fs.exists("note.txt")) {
+    print(fs.readText("note.txt"));
+}</code></pre>
+        <h3><code>os</code> (11) &amp; <code>time</code> (5)</h3>
+        <p><code>os</code>: <code>getenv(k)</code>, <code>setenv(k, v)</code>, <code>envAll()</code>, <code>cwd()</code>, <code>chdir(p)</code>, <code>hostname()</code>, <code>platform()</code>, <code>args()</code>, <code>sleep(ms)</code>, <code>exit(code)</code>, <code>execute(cmd)</code>.</p>
+        <p><code>time</code>: <code>now()</code>, <code>nowMillis()</code>, <code>nowNanos()</code>, <code>sleep(ms)</code>, <code>format(ts)</code>.</p>
+<pre><code class="language-c">print(os.platform());
+print(time.nowMillis());</code></pre>
+      </section>
+
+      <section id="stdlib-net">
+        <h2>13. Stdlib: Net &amp; Data (<code>http</code>, <code>json</code>, <code>csv</code>, <code>url</code>, <code>ini</code>)</h2>
+        <ul>
+          <li><code>http</code>: <code>get(url)</code>, <code>post(url, body)</code>, <code>postJson(url, body)</code>, <code>put(url, body)</code>, <code>delete(url)</code></li>
+          <li><code>json</code>: <code>parse(text)</code>, <code>stringify(value)</code></li>
+          <li><code>csv</code>: <code>parseLine(line)</code>, <code>stringifyRow(arr)</code></li>
+          <li><code>url</code>: <code>encode(s)</code>, <code>decode(s)</code></li>
+          <li><code>ini</code>: <code>parseEnv(text)</code>, <code>stringifyEnv(map)</code></li>
+        </ul>
+<pre><code class="language-c">print(json.stringify({"lang": "viyal", "ver": 3}));
+var row = csv.stringifyRow(["ada", "42", "hello, world"]);
+print(csv.parseLine(row)[2]);
+var enc = url.encode("hi viyal!");
+print(url.decode(enc));
+var cfg = ini.parseEnv("HOST=localhost\nPORT=8080\n");
+print(cfg["PORT"]);</code></pre>
+      </section>
+
+      <section id="stdlib-sys">
+        <h2>14. Stdlib: System &amp; Concurrency (<code>path</code>, <code>process</code>, <code>channel</code>, <code>log</code>)</h2>
+        <ul>
+          <li><code>path</code>: <code>join(a, b)</code>, <code>basename(p)</code>, <code>dirname(p)</code>, <code>extension(p)</code>, <code>stem(p)</code>, <code>isAbsolute(p)</code></li>
+          <li><code>process</code>: <code>output(cmd)</code>, <code>pid()</code>, <code>spawn(cmd)</code></li>
+          <li><code>channel</code>: <code>create()</code>, <code>new()</code>, <code>bounded(cap)</code>, <code>send(ch, val)</code>, <code>recv(ch)</code>, <code>tryRecv(ch)</code>, <code>close(ch)</code></li>
+          <li><code>log</code>: <code>info(msg)</code>, <code>warn(msg)</code>, <code>error(msg)</code>, <code>debug(msg)</code></li>
+        </ul>
+<pre><code class="language-c">log.info("service ready");
+print(path.join("src", "main.vyl"));
+print(process.pid());</code></pre>
+      </section>
+
+      <section id="stdlib-util">
+        <h2>15. Stdlib: Collections, Encoding &amp; Crypto</h2>
+        <ul>
+          <li><code>collections</code>: <code>range(start, end)</code>, <code>reverse(arr)</code>, <code>contains(arr, val)</code>, <code>unique(arr)</code>, <code>keys(map)</code>, <code>values(map)</code>, <code>hasKey(map, key)</code></li>
+          <li><code>encoding</code>: <code>hexEncode(s)</code>, <code>hexDecode(s)</code>, <code>base64Encode(s)</code>, <code>base64Decode(s)</code>, <code>fnv1a(s)</code></li>
+          <li><code>crypto</code>: <code>sha256(s)</code>, <code>uuid()</code></li>
+        </ul>
+<pre><code class="language-c">var arr = collections.reverse(collections.range(1, 5));
+print(arr[0]);
+print(encoding.base64Decode(encoding.base64Encode("viyal")));
+print(encoding.hexEncode("ok"));
+print(crypto.sha256("abc"));
+print(str.len(crypto.uuid()));</code></pre>
+      </section>
+
+      <section id="stdlib-extra">
+        <h2>16. Stdlib: Bits, Text, Stats, Validate &amp; Bytes</h2>
+        <ul>
+          <li><code>bits</code>: <code>and(a, b)</code>, <code>or(a, b)</code>, <code>xor(a, b)</code>, <code>not(a)</code>, <code>shl(a, n)</code>, <code>shr(a, n)</code>, <code>popcount(a)</code></li>
+          <li><code>text</code>: <code>lines(s)</code>, <code>words(s)</code>, <code>capitalize(s)</code>, <code>reverse(s)</code>, <code>slugify(s)</code>, <code>count(s, sub)</code>, <code>padLeft(s, w, ch)</code>, <code>padRight(s, w, ch)</code></li>
+          <li><code>stats</code>: <code>sum(arr)</code>, <code>mean(arr)</code>, <code>min(arr)</code>, <code>max(arr)</code>, <code>median(arr)</code>, <code>variance(arr)</code></li>
+          <li><code>validate</code>: <code>isEmail(s)</code>, <code>isUrl(s)</code>, <code>isNumeric(s)</code>, <code>isAlpha(s)</code>, <code>isHex(s)</code>, <code>isEmpty(s)</code></li>
+          <li><code>bytes</code>: <code>fromString(s)</code>, <code>toString(arr)</code>, <code>xor(arr, key)</code></li>
+        </ul>
+<pre><code class="language-c">print(bits.or(bits.shl(1, 3), 5));      // 13
+print(bits.popcount(13));               // 3
+print(text.slugify("Hello Viyal!"));    // hello-viyal
+print(text.padLeft("42", 4, "0"));      // 0042
+print(stats.mean([10, 20, 30, 40]));    // 25
+print(validate.isEmail("dev@viyal.org"));
+var enc = bytes.xor(bytes.fromString("hi"), 42);
+print(bytes.toString(bytes.xor(enc, 42)));</code></pre>
       </section>
 
       <section id="cli">
-        <h2>12. CLI &amp; Tooling Reference</h2>
-<pre><code class="language-bash">viyal run file.vyl               # Run on Stack Bytecode VM
-viyal run file.vyl --jit         # Execute via Cranelift JIT
-viyal build --release file.vyl   # Compile standalone Native AOT binary
-viyal analyze file.vyl           # Run static analysis checks
-viyal format file.vyl            # Format source code
-viyal debug file.vyl             # Start interactive VM debugger
-viyal test                       # Execute project test suite
-viyal add &lt;pkg&gt; &lt;path&gt;           # Manage dependencies &amp; viyal.lock
-viyal lsp                        # Launch Language Server Protocol daemon</code></pre>
-      </section>
-
-      <section id="stdlib">
-        <h2>13. Standard Built-ins</h2>
-        <p>Viyal includes core runtime primitives out of the box:</p>
-        <ul>
-          <li><code>print(...)</code> &mdash; formatted console output with string interpolation</li>
-          <li><code>channel()</code> &mdash; concurrent message channel with <code>.send()</code> and <code>.recv()</code></li>
-          <li><code>len(x)</code> &mdash; length of strings and array collections</li>
-          <li><code>clock()</code> &mdash; high-resolution timer for benchmarks</li>
-        </ul>
+        <h2>17. CLI, Profiling &amp; LSP Reference</h2>
+<pre><code class="language-bash">viyal --version                        # Print CLI version (v0.3.3)
+viyal new &lt;name&gt;                       # Scaffold a new project
+viyal run file.vyl                     # Execute on Stack Bytecode VM + GC
+viyal run file.vyl --optimize          # Execute via SSA-optimized MIR + VM
+viyal run file.vyl --jit               # Execute via Cranelift JIT
+viyal run file.vyl --max-heap 2048     # Enforce hard VM heap ceiling
+viyal run file.vyl --profile           # Print hot functions &amp; loop counters
+viyal build --release file.vyl         # Compile standalone Native AOT binary
+viyal test [file.vyl]                  # Run unit tests (assert / assertEq)
+viyal debug file.vyl                   # Start interactive VM debugger
+viyal format [--write|--check] f.vyl   # Print, format in place, or check in CI
+viyal analyze file.vyl                 # Run static analyzer lint rules
+viyal add &lt;pkg&gt; &lt;path&gt;                 # Add dependency to viyal.toml
+viyal install                          # Resolve dependencies into viyal.lock
+viyal lsp                              # Start LSP (diagnostics, hover, def, '.', format)</code></pre>
       </section>
     </main>
   </div>
