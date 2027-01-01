@@ -35,3 +35,13 @@ jobs:
         run: |
           cargo run --bin viyal -- build --release hello.vyl
           if [ -f output.exe ]; then ./output.exe; else ./output; fi
+
+      - name: Verify real-world suite across VM, MIR, and JIT
+        shell: bash
+        run: |
+          cargo build --bin viyal
+          for f in examples/real_world/01_bank_account.vyl examples/real_world/11_binary_search.vyl examples/real_world/19_collections_encoding_log.vyl examples/real_world/20_channel_pipeline.vyl; do
+            ./target/debug/viyal run "$f"
+            ./target/debug/viyal run "$f" --optimize
+            ./target/debug/viyal run "$f" --jit
+          done

