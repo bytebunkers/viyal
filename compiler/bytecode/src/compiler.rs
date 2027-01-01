@@ -200,7 +200,12 @@ impl BytecodeCompiler {
                 }
                 Self::collect_free_hir_vars_stmt(&body.node, &mut inner, out);
             }
-            HirExpr::Literal(_) | HirExpr::This | HirExpr::Super => {}
+            HirExpr::This | HirExpr::Super => {
+                if !bound.contains("this") && !out.iter().any(|v| v == "this") {
+                    out.push("this".to_string());
+                }
+            }
+            HirExpr::Literal(_) => {}
         }
     }
 
@@ -734,6 +739,8 @@ impl BytecodeCompiler {
             HirExpr::This | HirExpr::Super => {
                 if let Some(local_idx) = self.resolve_local("this") {
                     self.chunk.write(OpCode::OpGetLocal(local_idx), line);
+                } else if let Some(cap_idx) = self.resolve_capture("this") {
+                    self.chunk.write(OpCode::OpGetCapture(cap_idx), line);
                 } else {
                     return Err("Cannot use 'this'/'super' outside of a class".into());
                 }

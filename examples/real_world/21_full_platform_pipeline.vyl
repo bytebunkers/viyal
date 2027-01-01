@@ -1,0 +1,107 @@
+// Viyal v0.3.3 Full-Feature Capstone Pipeline
+// Combines: top-level globals, OOP, closures, HOFs, null safety, match block arms,
+// async/await, channels, and the 22-module standard library.
+
+var TAX_PERCENT = 10;
+mut TOTAL_ORDERS = 0;
+
+class Order(int id, int subtotal, int tier) {
+    int netTotal() {
+        var adjusted = match this.tier {
+            1 => {
+                var discount = this.subtotal / 10;
+                return this.subtotal - discount;
+            },
+            2 => {
+                var discount = this.subtotal / 5;
+                return this.subtotal - discount;
+            },
+            _ => this.subtotal,
+        };
+        var tax = (adjusted * TAX_PERCENT) / 100;
+        return adjusted + tax;
+    }
+}
+
+int? validate_amount(int amount) {
+    if (amount > 0) {
+        return amount;
+    }
+    return null;
+}
+
+int apply_fee(int value, fn(int) -> int calc) {
+    return calc(value);
+}
+
+async int score_order_async(int total) {
+    return (total * 3) / 10;
+}
+
+void main() {
+    log.info("Starting Viyal v0.3.3 full pipeline");
+
+    // 1. Config (.env) + Validation
+    var cfg = ini.parseEnv("ENV=prod\nAPI=https://api.viyal.org\nEMAIL=ops@viyal.org\n");
+    print(cfg["ENV"]);
+    print(validate.isUrl(cfg["API"]));
+    print(validate.isEmail(cfg["EMAIL"]));
+
+    // 2. OOP + Match block arms + Top-level global mutation + Null safety
+    var o1 = new Order(101, 500, 1);
+    var o2 = new Order(102, 1000, 2);
+    var o3 = new Order(103, 250, 0);
+    var t1 = validate_amount(o1.netTotal()) or { return; };
+    var t2 = validate_amount(o2.netTotal()) or { return; };
+    var t3 = validate_amount(o3.netTotal()) or { return; };
+    TOTAL_ORDERS = TOTAL_ORDERS + 3;
+    print(TOTAL_ORDERS);
+
+    // 3. Closures & Higher-Order Function
+    var platform_fee = 5;
+    var with_fee = fn(int x) => x + platform_fee;
+    var billed = [apply_fee(t1, with_fee), apply_fee(t2, with_fee), apply_fee(t3, with_fee)];
+
+    // 4. Stats & Collections Analytics
+    print(stats.sum(billed));
+    print(stats.mean(billed));
+    print(stats.median(billed));
+    print(collections.contains(collections.unique(billed), billed[0]));
+
+    // 5. Async / Await + Channel Pipeline
+    var ch = channel.create();
+    var s1 = await score_order_async(billed[0]);
+    var s2 = await score_order_async(billed[1]);
+    channel.send(ch, s1);
+    channel.send(ch, s2);
+    print(channel.recv(ch) + channel.recv(ch));
+
+    // 6. Text, CSV, URL, Encoding, Crypto, Bits & JSON
+    var slug = text.slugify("Order Batch Complete!");
+    var code = text.padLeft("42", 4, "0");
+    print(slug);
+    print(code);
+
+    var csv_line = csv.stringifyRow([slug, code, "batch"]);
+    var parsed_row = csv.parseLine(csv_line);
+    print(parsed_row[1]);
+
+    var q = url.encode("status=ok & env=prod");
+    print(url.decode(q));
+
+    var b64 = encoding.base64Encode("viyal");
+    print(encoding.base64Decode(b64));
+    print(encoding.hexEncode("ok"));
+    print(encoding.fnv1a("viyal") != 0);
+
+    print(crypto.sha256("abc"));
+    print(str.len(crypto.uuid()));
+
+    var flags = bits.or(bits.shl(1, 3), 5);
+    print(flags);
+    print(bits.popcount(flags));
+
+    print(json.stringify({"env": "prod", "version": "0.3.3"}));
+    print(math.abs(-99));
+    log.info("Pipeline finished successfully");
+}

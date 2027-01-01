@@ -1004,7 +1004,7 @@ impl TypeChecker {
                 for item in items {
                     let ty = self.check_expr(item)?;
                     if let Some(ref c_ty) = common_ty {
-                        if ty != *c_ty && ty != Type::Named("null".to_string(), Vec::new()) {
+                        if !self.types_match(c_ty, &ty) {
                             return Err(TypeError {
                                 message: "Array elements must have the same type".to_string(),
                                 expected: Some(c_ty.clone()),

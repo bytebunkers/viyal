@@ -90,6 +90,24 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn consume_member_name(&mut self, message: &str) -> Result<String, ParseError> {
+        if let Some(tok) = &self.current {
+            let name = match &tok.token {
+                Token::Identifier(s) => s.clone(),
+                Token::Or => "or".to_string(),
+                Token::In => "in".to_string(),
+                Token::New => "new".to_string(),
+                Token::TypeKeyword => "type".to_string(),
+                Token::Void => "void".to_string(),
+                _ => return self.consume_identifier(message),
+            };
+            self.advance();
+            Ok(name)
+        } else {
+            self.consume_identifier(message)
+        }
+    }
+
     fn parse_type(&mut self) -> Result<Type, ParseError> {
         if self.check(&Token::Fn) {
             self.advance(); // consume 'fn'
@@ -844,7 +862,7 @@ impl<'a> Parser<'a> {
                 };
             } else if self.check(&Token::Dot) {
                 self.advance();
-                let ident = self.consume_identifier("Expected property name after '.'")?;
+                let ident = self.consume_member_name("Expected property name after '.'")?;
                 let span = expr.span.start..self.previous_span.end;
                 expr = Spanned {
                     node: Expr::PropertyAccess(Box::new(expr), ident),
@@ -852,7 +870,7 @@ impl<'a> Parser<'a> {
                 };
             } else if self.check(&Token::QuestionDot) {
                 self.advance();
-                let ident = self.consume_identifier("Expected property name after '?.'")?;
+                let ident = self.consume_member_name("Expected property name after '?.'")?;
                 let span = expr.span.start..self.previous_span.end;
                 expr = Spanned {
                     node: Expr::SafePropertyAccess(Box::new(expr), ident),
