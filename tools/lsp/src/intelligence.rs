@@ -84,7 +84,8 @@ pub fn provide_hover(text: &str, pos: Position) -> Option<Hover> {
         info = Some(format!("```viyal\ntype {} = {};\n```", word, ty));
     } else if [
         "math", "fs", "os", "time", "http", "json", "path", "process", "str", "channel",
-        "collections", "encoding", "log", "csv", "url", "crypto",
+        "collections", "encoding", "log", "csv", "url", "crypto", "bits", "text", "stats",
+        "validate", "ini", "bytes",
     ]
     .contains(&word.as_str())
     {
@@ -229,6 +230,50 @@ fn stdlib_member_completions(module: &str) -> Option<Vec<CompletionItem>> {
             ("sha256", CompletionItemKind::FUNCTION),
             ("uuid", CompletionItemKind::FUNCTION),
         ],
+        "bits" => &[
+            ("and", CompletionItemKind::FUNCTION),
+            ("or", CompletionItemKind::FUNCTION),
+            ("xor", CompletionItemKind::FUNCTION),
+            ("not", CompletionItemKind::FUNCTION),
+            ("shl", CompletionItemKind::FUNCTION),
+            ("shr", CompletionItemKind::FUNCTION),
+            ("popcount", CompletionItemKind::FUNCTION),
+        ],
+        "text" => &[
+            ("lines", CompletionItemKind::FUNCTION),
+            ("words", CompletionItemKind::FUNCTION),
+            ("capitalize", CompletionItemKind::FUNCTION),
+            ("reverse", CompletionItemKind::FUNCTION),
+            ("slugify", CompletionItemKind::FUNCTION),
+            ("count", CompletionItemKind::FUNCTION),
+            ("padLeft", CompletionItemKind::FUNCTION),
+            ("padRight", CompletionItemKind::FUNCTION),
+        ],
+        "stats" => &[
+            ("sum", CompletionItemKind::FUNCTION),
+            ("mean", CompletionItemKind::FUNCTION),
+            ("min", CompletionItemKind::FUNCTION),
+            ("max", CompletionItemKind::FUNCTION),
+            ("median", CompletionItemKind::FUNCTION),
+            ("variance", CompletionItemKind::FUNCTION),
+        ],
+        "validate" => &[
+            ("isEmail", CompletionItemKind::FUNCTION),
+            ("isUrl", CompletionItemKind::FUNCTION),
+            ("isNumeric", CompletionItemKind::FUNCTION),
+            ("isAlpha", CompletionItemKind::FUNCTION),
+            ("isHex", CompletionItemKind::FUNCTION),
+            ("isEmpty", CompletionItemKind::FUNCTION),
+        ],
+        "ini" => &[
+            ("parseEnv", CompletionItemKind::FUNCTION),
+            ("stringifyEnv", CompletionItemKind::FUNCTION),
+        ],
+        "bytes" => &[
+            ("fromString", CompletionItemKind::FUNCTION),
+            ("toString", CompletionItemKind::FUNCTION),
+            ("xor", CompletionItemKind::FUNCTION),
+        ],
         _ => return None,
     };
     Some(
@@ -304,7 +349,8 @@ pub fn provide_completion(text: &str, pos: Position) -> Vec<CompletionItem> {
 
     for module in [
         "math", "fs", "os", "time", "http", "json", "path", "process", "str", "channel",
-        "collections", "encoding", "log", "csv", "url", "crypto", "print", "assert", "assertEq", "error",
+        "collections", "encoding", "log", "csv", "url", "crypto", "bits", "text", "stats",
+        "validate", "ini", "bytes", "print", "assert", "assertEq", "error",
     ] {
         items.push(CompletionItem {
             label: module.to_string(),

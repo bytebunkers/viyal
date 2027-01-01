@@ -1,6 +1,8 @@
 use vm::object::NativeBinding;
 use vm::vm::VM;
 
+pub mod bits;
+pub mod bytes;
 pub mod channel;
 pub mod collections;
 pub mod crypto;
@@ -8,6 +10,7 @@ pub mod csv;
 pub mod encoding;
 pub mod fs;
 pub mod http;
+pub mod ini;
 pub mod io;
 pub mod json;
 pub mod log;
@@ -15,9 +18,12 @@ pub mod math;
 pub mod os;
 pub mod path;
 pub mod process;
+pub mod stats;
 pub mod str;
+pub mod text;
 pub mod time;
 pub mod url;
+pub mod validate;
 
 pub fn register_stdlib(vm: &mut VM) {
     // Legacy global functions
@@ -241,5 +247,79 @@ pub fn register_stdlib(vm: &mut VM) {
     vm.register_module(
         "crypto",
         vec![("sha256", 1, crypto::sha256), ("uuid", 0, crypto::uuid)],
+    );
+
+    // bits module
+    vm.register_module(
+        "bits",
+        vec![
+            ("and", 2, bits::and),
+            ("or", 2, bits::or),
+            ("xor", 2, bits::xor),
+            ("not", 1, bits::not),
+            ("shl", 2, bits::shl),
+            ("shr", 2, bits::shr),
+            ("popcount", 1, bits::popcount),
+        ],
+    );
+
+    // text module
+    vm.register_module(
+        "text",
+        vec![
+            ("lines", 1, text::lines),
+            ("words", 1, text::words),
+            ("capitalize", 1, text::capitalize),
+            ("reverse", 1, text::reverse),
+            ("slugify", 1, text::slugify),
+            ("count", 2, text::count),
+            ("padLeft", 3, text::pad_left),
+            ("padRight", 3, text::pad_right),
+        ],
+    );
+
+    // stats module
+    vm.register_module(
+        "stats",
+        vec![
+            ("sum", 1, stats::sum),
+            ("mean", 1, stats::mean),
+            ("min", 1, stats::min),
+            ("max", 1, stats::max),
+            ("median", 1, stats::median),
+            ("variance", 1, stats::variance),
+        ],
+    );
+
+    // validate module
+    vm.register_module(
+        "validate",
+        vec![
+            ("isEmail", 1, validate::is_email),
+            ("isUrl", 1, validate::is_url),
+            ("isNumeric", 1, validate::is_numeric),
+            ("isAlpha", 1, validate::is_alpha),
+            ("isHex", 1, validate::is_hex),
+            ("isEmpty", 1, validate::is_empty),
+        ],
+    );
+
+    // ini / .env config module
+    vm.register_module(
+        "ini",
+        vec![
+            ("parseEnv", 1, ini::parse_env),
+            ("stringifyEnv", 1, ini::stringify_env),
+        ],
+    );
+
+    // bytes module
+    vm.register_module(
+        "bytes",
+        vec![
+            ("fromString", 1, bytes::from_string),
+            ("toString", 1, bytes::to_string),
+            ("xor", 2, bytes::xor),
+        ],
     );
 }

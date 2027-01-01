@@ -435,6 +435,12 @@ impl MirBuilder {
                                 | "csv"
                                 | "url"
                                 | "crypto"
+                                | "bits"
+                                | "text"
+                                | "stats"
+                                | "validate"
+                                | "ini"
+                                | "bytes"
                         ) {
                             let mut arg_ops = Vec::new();
                             for arg in args {

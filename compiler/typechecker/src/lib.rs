@@ -581,6 +581,7 @@ impl TypeChecker {
                     if [
                         "math", "fs", "os", "time", "http", "json", "path", "process", "str",
                         "channel", "collections", "encoding", "log", "csv", "url", "crypto",
+                        "bits", "text", "stats", "validate", "ini", "bytes",
                     ]
                     .contains(&name.as_str())
                     {
